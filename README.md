@@ -1,5 +1,219 @@
 # swift-csv
 
-CSV for Swift (RFC 4180 and the common dialects): a streaming reader and writer, header-aware rows, and `Codable` encoding and decoding. No dependencies. Works on macOS, iOS and Linux.
+CSV for Swift (RFC 4180 and the common dialects): a strict reader, a
+round-trip writer, header-aware rows, streaming reads in constant memory,
+and `Codable` encoding and decoding. No dependencies. Works on macOS 13+,
+iOS 16+ and Linux.
 
-Status: early development. See `ROADMAP.md` and `STATUS.md`. License: MIT.
+```swift
+import CSV
+```
+
+## Parsing
+
+`CSV.parse` reads a `String` or `Data` (UTF-8) and returns the rows as
+arrays of fields, header row included. Strict mode is the default: it
+follows RFC 4180 (plus LF record ends) and reports every deviation as an
+error carrying line, column and byte offset.
+
+```swift
+let rows = try CSV.parse("name,age\nalice,30\nbob,41\n")
+// [["name", "age"], ["alice", "30"], ["bob", "41"]]
+```
+
+Quoted fields, embedded delimiters and line breaks inside quotes, CRLF and
+LF record ends, an optional final line break, and empty fields are all
+handled:
+
+```swift
+let rows = try CSV.parse("\"Smith, John\",\"line1\nline2\",\n")
+// [["Smith, John", "line1\nline2", ""]]
+```
+
+Errors carry a location, so you can point the user at the problem:
+
+```swift
+do {
+    _ = try CSV.parse("a,b\nx\"y,z\n")
+} catch let error as CSVError {
+    print(error) // quoteInUnquotedField at line 2, column 2, byte offset 5
+}
+```
+
+### Warnings (lenient mode)
+
+`parseWithWarnings` returns the rows together with the warnings a lenient
+reader recorded. In strict mode `warnings` is always empty.
+
+```swift
+let result = try CSV.parseWithWarnings(text, dialect: Dialect(lenient: true))
+for warning in result.warnings { print(warning) }
+```
+
+## Dialects
+
+A `Dialect` is a value. The defaults describe plain RFC 4180 CSV (comma
+delimiter, double-quote, CRLF record ends, BOM rejected, no trimming,
+strict mode). Every option is independent:
+
+```swift
+var dialect = Dialect()
+dialect.delimiter = ";"            // semicolon
+dialect.recordEnd = .lf            // write LF between rows
+dialect.bom = .strip               // strip a leading BOM
+dialect.trim = true                // trim ASCII whitespace around unquoted fields
+dialect.lenient = true             // accept common malformations as warnings
+```
+
+`recordEnd` is one of `.crlf`, `.lf`, `.cr`. `bom` is one of `.reject`,
+`.strip`, `.stripWithWarning`. The delimiter and quote must each be a
+single scalar that is not a line break and not the other; an invalid
+dialect is an error.
+
+Lenient mode accepts the common malformations (a stray quote in an
+unquoted field, ragged rows, a BOM, duplicate or empty header names) and
+reports each one as a warning instead of an error. Strict mode still
+rejects each one. See `docs/DIALECTS.md` for every lenient rule with an
+example.
+
+## Headers and rows
+
+`CSV.parseTable` returns a `Table`: the header names, the data rows, and
+any lenient-mode warnings. The header mode is configurable:
+
+```swift
+// First row is the header (the default).
+let table = try CSV.parseTable(text)
+
+// The header is supplied; every input row is a data row.
+let table = try CSV.parseTable(text, header: .supplied(["name", "age"]))
+
+// The input has no header; rows are looked up by index only.
+let table = try CSV.parseTable(text, header: .none)
+```
+
+Duplicate or empty header names are an error in strict mode and a warning
+in lenient mode. A row whose field count differs from the header's is an
+error in strict mode and a warning in lenient mode.
+
+Each `Row` looks up a field by index or by name:
+
+```swift
+for row in table.rows {
+    let name = row[0]                    // by index
+    let age = row.field(named: "age")    // by name
+}
+```
+
+## Writing
+
+`CSV.write` writes a table to CSV bytes. A field is quoted only when it
+contains the delimiter, the quote character, or a line break (or always,
+with `alwaysQuote: true`). Quotes inside a quoted field are doubled. The
+dialect's record end is written after every row, including the last.
+
+```swift
+let data = CSV.write(
+    header: ["name", "age"],
+    rows: [["alice", "30"], ["bob", "41"]],
+    dialect: dialect
+)
+```
+
+The output is always accepted by the strict reader for the same dialect,
+so `read(write(table)) == table` for any table.
+
+## Streaming
+
+For large files, `CSVStreamParser` reads in chunks and calls `onRow` once
+per completed row. Memory stays flat: only the current row is held at a
+time, regardless of the size of the source. A quoted field or a multi-byte
+character split across chunk boundaries is handled correctly.
+
+```swift
+try CSVStreamParser.read(url: url) { row in
+    print(row)
+}
+```
+
+There are convenience entry points for a `URL`, an already-open
+`FileHandle`, and an `AsyncSequence` of `Data` chunks (for example a
+network stream). The chunk size is irrelevant to correctness.
+
+```swift
+// From a FileHandle.
+try CSVStreamParser.read(fileHandle: handle) { row in print(row) }
+
+// From an AsyncSequence of Data chunks.
+try await CSVStreamParser.read(from: stream) { row in print(row) }
+```
+
+Or drive the parser yourself:
+
+```swift
+var parser = CSVStreamParser(dialect: dialect) { row in print(row) }
+while let chunk = nextChunk() {
+    parser.feed(chunk)
+    if parser.error != nil { break }
+}
+parser.finish()
+if let error = parser.error { throw error }
+```
+
+## Codable
+
+`CSVDecoder` and `CSVEncoder` map rows to and from flat `Codable` types.
+Columns are matched by header name (or `CodingKeys`). Optionals become
+empty fields. Supported types: `String`, numbers, `Bool` (configurable
+spellings), `Date` (configurable strategy), and `Decimal`. Nested types
+are rejected with a clear error.
+
+```swift
+struct Person: Codable {
+    let name: String
+    let age: Int
+    let email: String?
+}
+
+let decoder = CSVDecoder()
+let people = try decoder.decode(Person.self, from: data)
+
+let encoder = CSVEncoder()
+let bytes = try encoder.encode(people)
+```
+
+`Bool` and `Date` are configurable:
+
+```swift
+let decoder = CSVDecoder(
+    bool: CSVDecoder.BoolStrategy(trueString: "Y", falseString: "N"),
+    date: .iso8601
+)
+```
+
+`Date` strategies: `.iso8601`, `.iso8601WithFractionalSeconds`,
+`.formatted(String)` (a `DateFormatter` format), and `.unixTimestamp`.
+
+## Errors and warnings
+
+`CSVError` and `CSVWarning` each carry a `kind`, an optional `line`,
+`column` (in scalars) and `byteOffset`, and a `message`. Error kinds:
+`quoteInUnquotedField`, `unclosedQuote`, `textAfterClosingQuote`,
+`bareCarriageReturn`, `byteOrderMark`, `invalidUTF8`, `raggedRow`,
+`emptyHeaderName`, `duplicateHeaderName`, `invalidDialect`, `invalidField`,
+`missingColumn`, `notFlat`, `notImplemented`. Warning kinds are the same
+set minus the strict-only ones.
+
+## Building and testing
+
+```sh
+swift build
+swift test
+```
+
+`scripts/check.sh` runs what CI runs. `scripts/check.sh quick` also runs
+the benchmark. See `docs/PERF.md` for the recorded numbers.
+
+## License
+
+MIT. See `LICENSE`.
