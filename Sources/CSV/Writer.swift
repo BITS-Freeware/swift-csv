@@ -22,26 +22,28 @@ extension CSV {
         alwaysQuote: Bool = false
     ) -> Data {
         let allRows = header.isEmpty ? rows : [header] + rows
-        var scalars: [Unicode.Scalar] = []
+        // Precompute the fixed byte sequences once, outside the row loop.
+        let delimBytes = Array(String(dialect.delimiter).utf8)
+        let quoteBytes = Array(String(dialect.quote).utf8)
+        let recordEndBytes = recordEndBytes(dialect.recordEnd)
+        var out = Data()
         for row in allRows {
             for (j, field) in row.enumerated() {
-                if j > 0 { scalars.append(dialect.delimiter) }
+                if j > 0 { out.append(contentsOf: delimBytes) }
                 if alwaysQuote || needsQuoting(field, dialect: dialect) {
-                    scalars.append(dialect.quote)
+                    out.append(contentsOf: quoteBytes)
                     for s in field.unicodeScalars {
-                        if s == dialect.quote { scalars.append(dialect.quote) }
-                        scalars.append(s)
+                        if s == dialect.quote { out.append(contentsOf: quoteBytes) }
+                        out.append(contentsOf: Array(String(s).utf8))
                     }
-                    scalars.append(dialect.quote)
+                    out.append(contentsOf: quoteBytes)
                 } else {
-                    scalars.append(contentsOf: field.unicodeScalars)
+                    out.append(contentsOf: field.utf8)
                 }
             }
-            scalars.append(contentsOf: recordEndScalars(dialect.recordEnd))
+            out.append(contentsOf: recordEndBytes)
         }
-        var text = ""
-        text.unicodeScalars.append(contentsOf: scalars)
-        return Data(text.utf8)
+        return out
     }
 
     /// Writes a parsed table back to CSV bytes.
@@ -69,11 +71,11 @@ extension CSV {
         return false
     }
 
-    private static func recordEndScalars(_ re: Dialect.RecordEnd) -> [Unicode.Scalar] {
+    private static func recordEndBytes(_ re: Dialect.RecordEnd) -> [UInt8] {
         switch re {
-        case .crlf: return ["\r", "\n"]
-        case .lf: return ["\n"]
-        case .cr: return ["\r"]
+        case .crlf: return [0x0D, 0x0A]
+        case .lf: return [0x0A]
+        case .cr: return [0x0D]
         }
     }
 }

@@ -171,10 +171,19 @@ public final class CSVStreamParser {
         pendingStartByte = 0
 
         var idx = 0
-        while idx < bytes.count {
+        let count = bytes.count
+        while idx < count {
             let lead = bytes[idx]
+            if lead < 0x80 {
+                // ASCII fast path: the byte is its own scalar and is always
+                // valid UTF-8, so skip the multi-byte length/decode machinery.
+                scalars.append(Unicode.Scalar(lead))
+                byteOffset.append(base + idx)
+                idx += 1
+                continue
+            }
             let len = utf8Length(lead)
-            if idx + len > bytes.count {
+            if idx + len > count {
                 // Incomplete sequence at the end: hold it back.
                 pendingBytes = Array(bytes[idx...])
                 pendingStartByte = base + idx
@@ -183,6 +192,9 @@ public final class CSVStreamParser {
             var value = UInt32(lead)
             switch len {
             case 1:
+                // A stray continuation byte (0x80-0xBF) or an overlong lead
+                // that utf8Length maps to length 1: decode it as itself, so
+                // the Unicode.Scalar check below rejects it as invalid UTF-8.
                 break
             case 2:
                 value = UInt32(lead & 0x1F) << 6
