@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M7 (Performance) — starting.
-- **Last done:** M6 pushed (0de9de8 + 5a017db), CI green. `CSVDecoder`/`CSVEncoder` map flat `Codable` types by header name: scalars (Bool, String, Int/Int8-64, UInt/UInt8-64, Double, Float, Decimal, Date) and optionals; configurable `Bool`/`Date` strategies; `.invalidField`/`.missingColumn`/`.notFlat` errors. Header derived from the type's stored properties (Mirror, declaration order) so a nil optional still gets its column as an empty field. 116 tests green incl. strict round-trip.
-- **Next step:** M7: benchmark (read + write 1,000,000 rows × 10 fields; record times in `docs/PERF.md`) and a quick mode in `scripts/check.sh`. Optimize the reader's hot loop over UTF-8 bytes without unsafe code outside one documented file. Done when: the benchmark runs in `scripts/check.sh` and `docs/PERF.md` records the numbers.
+- **Current milestone:** M8 (Documentation and 0.1.0) — starting.
+- **Last done:** M7 pushed (3e1d460 + 0a1d9ed + 8d0aa3f), CI green. `CSVBenchmark perf` reads and writes 1,000,000 rows × 10 fields; `scripts/check.sh quick` runs it in release. Reader ASCII fast path (no unsafe code) and a direct-`Data` writer (3.07s → 0.67s write). Numbers recorded in `docs/PERF.md`; decision 0008. 116 tests green.
+- **Next step:** M8: README API guide with examples verified against the real API, `CHANGELOG.md`, and tag `v0.1.0`. Done when: the tag is pushed with CI green. Then list "Move to BITS-Freeware" under Needs the Maintainer.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -19,6 +19,7 @@
 
 ## Log
 
+- 2026-12-02: M7 done (3e1d460 + 0a1d9ed + 8d0aa3f). `CSVBenchmark perf` (1M×10, release): read 1.97s, write 0.67s; recorded in `docs/PERF.md`. Reader ASCII fast path (no unsafe code) + direct-`Data` writer (3.07s→0.67s). `scripts/check.sh quick` runs the benchmark. Decision 0008. 116 tests green. M8 (docs + v0.1.0) next.
 - 2026-12-02: M6 done (0de9de8 + 5a017db), CI green. Codable support for flat types; 116 tests green incl. strict round-trip. M7 (Performance) next.
 - 2026-12-02: M5 done (f9ef453), CI green. 200 MB streaming read peaks at 23.5 MB on Linux (under the 32 MB gate); recorded in `docs/PERF.md`. M6 (Codable) next.
 - 2026-12-02: M5 streaming reader + convenience entry points; every-byte-boundary test; 93 tests green. Memory gate wired for Linux (decision 0006); `scripts/check.sh long` + CI long mode; `docs/PERF.md` created.
