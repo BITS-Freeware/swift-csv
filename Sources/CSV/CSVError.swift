@@ -21,6 +21,8 @@ public struct CSVError: Error, CustomStringConvertible, Equatable {
         case invalidUTF8
         /// A row has a different field count than the header (strict mode).
         case raggedRow
+        /// The dialect is invalid (e.g. a line-break delimiter).
+        case invalidDialect
         /// A feature of the library is not implemented yet.
         case notImplemented
     }
@@ -29,6 +31,7 @@ public struct CSVError: Error, CustomStringConvertible, Equatable {
     public let line: Int?
     public let column: Int?
     public let byteOffset: Int?
+    public let message: String?
 
     public var description: String {
         switch (kind, line, column, byteOffset) {
@@ -37,14 +40,16 @@ public struct CSVError: Error, CustomStringConvertible, Equatable {
         case let (kind, line?, column?, offset?):
             return "\(kind) at line \(line), column \(column), byte offset \(offset)"
         default:
+            if let message { return "\(kind): \(message)" }
             return "\(kind)"
         }
     }
 
-    init(kind: Kind, line: Int? = nil, column: Int? = nil, byteOffset: Int? = nil) {
+    init(kind: Kind, line: Int? = nil, column: Int? = nil, byteOffset: Int? = nil, message: String? = nil) {
         self.kind = kind
         self.line = line
         self.column = column
         self.byteOffset = byteOffset
+        self.message = message
     }
 }

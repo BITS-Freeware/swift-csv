@@ -1,93 +1,73 @@
 import Foundation
 
-/// Strict RFC 4180 reader over UTF-8 bytes.
+/// Dialect-driven CSV reader over UTF-8.
 ///
-/// Records end with CRLF or LF; a bare CR is an error (decision 0001).
-/// A BOM at the start of the input is an error (decision 0001).
-/// Fields are quoted or unquoted; quoted fields may contain the delimiter,
-/// CR, LF and CRLF, and double a quote to embed one.
+/// The input is decoded to Unicode scalars up front (it is validated as
+/// UTF-8 by the caller), so the delimiter and quote may be any single
+/// scalar, including multi-byte ones. Record ends are CRLF, LF or a bare
+/// CR; a bare CR is an error in strict mode and a warning in lenient mode.
 ///
-/// Positions in errors: 1-based line, 1-based column in Unicode scalars,
-/// 0-based byte offset.
-struct StrictParser {
-    let bytes: [UInt8]
-    let delimiter: UInt8
-    let quote: UInt8
+/// Positions in errors and warnings: 1-based line, 1-based column in
+/// Unicode scalars, 0-based byte offset.
+struct CSVParser {
+    let scalars: [Unicode.Scalar]
+    /// `byteOffset[i]` is the 0-based byte offset of `scalars[i]`.
+    let byteOffset: [Int]
+    let dialect: Dialect
+
+    private let delimiter: Unicode.Scalar
+    private let quote: Unicode.Scalar
+    private let lenient: Bool
 
     private var i = 0
     private var line = 1
-    private var lineStartByte = 0
+    private var lineStart = 0 // scalar index where the current line began
+    private var rowStart = 0 // scalar index where the current row began
+    private var rowLine = 1 // line number where the current row began
+    private var rowLineStart = 0 // lineStart where the current row began
 
-    init(bytes: [UInt8], delimiter: UInt8 = 0x2C, quote: UInt8 = 0x22) {
-        self.bytes = bytes
-        self.delimiter = delimiter
-        self.quote = quote
+    init(scalars: [Unicode.Scalar], byteOffset: [Int], dialect: Dialect) {
+        self.scalars = scalars
+        self.byteOffset = byteOffset
+        self.dialect = dialect
+        self.delimiter = dialect.delimiter
+        self.quote = dialect.quote
+        self.lenient = dialect.lenient
     }
 
-    private var n: Int { bytes.count }
+    private var n: Int { scalars.count }
 
     // MARK: - Positions
 
-    /// The 1-based column of the scalar starting at byte `offset` on the
-    /// current line. The input is valid UTF-8, so the slice decodes.
-    private func column(at offset: Int) -> Int {
-        var count = 0
-        var j = lineStartByte
-        while j < offset {
-            j += Self.scalarLength(bytes[j])
-            count += 1
-        }
-        return count + 1
+    /// The 1-based column of the scalar at index `idx` on the current line.
+    private func column(at idx: Int) -> Int {
+        return idx - lineStart + 1
     }
 
-    private func error(_ kind: CSVError.Kind, at offset: Int) -> CSVError {
-        CSVError(kind: kind, line: line, column: column(at: offset), byteOffset: offset)
+    private func byteAt(_ idx: Int) -> Int {
+        return idx < byteOffset.count ? byteOffset[idx] : byteOffset.last ?? 0
     }
 
-    /// Number of bytes in the UTF-8 scalar starting at `b`.
-    static func scalarLength(_ b: UInt8) -> Int {
-        switch b {
-        case 0x00...0x7F: return 1
-        case 0xC2...0xDF: return 2
-        case 0xE0...0xEF: return 3
-        case 0xF0...0xF4: return 4
-        default: return 1
-        }
+    private func error(_ kind: CSVError.Kind, at idx: Int) -> CSVError {
+        CSVError(kind: kind, line: line, column: column(at: idx), byteOffset: byteAt(idx))
     }
 
-    /// Decodes the UTF-8 scalar starting at byte `offset`.
-    /// Only called on input already validated as UTF-8.
-    private func scalar(at offset: Int) -> Unicode.Scalar {
-        let b = bytes[offset]
-        switch Self.scalarLength(b) {
-        case 1:
-            return makeScalar(UInt32(b))
-        case 2:
-            let c = bytes[offset + 1]
-            return makeScalar(UInt32(b & 0x1F) << 6 | UInt32(c & 0x3F))
-        case 3:
-            let c = bytes[offset + 1]
-            let d = bytes[offset + 2]
-            return makeScalar(UInt32(b & 0x0F) << 12 | UInt32(c & 0x3F) << 6 | UInt32(d & 0x3F))
-        default:
-            let c = bytes[offset + 1]
-            let d = bytes[offset + 2]
-            let e = bytes[offset + 3]
-            return makeScalar(UInt32(b & 0x07) << 18 | UInt32(c & 0x3F) << 12
-                | UInt32(d & 0x3F) << 6 | UInt32(e & 0x3F))
-        }
+    private func warning(_ kind: CSVWarning.Kind, at idx: Int) -> CSVWarning {
+        CSVWarning(kind: kind, line: line, column: column(at: idx), byteOffset: byteAt(idx))
     }
 
-    /// The input is validated as UTF-8 before parsing, so the value is
-    /// always a valid scalar.
-    private func makeScalar(_ v: UInt32) -> Unicode.Scalar {
-        guard let s = Unicode.Scalar(v) else {
-            preconditionFailure("invalid UTF-8 input reached the parser")
-        }
-        return s
+    /// A position built from a saved row-start snapshot (the live `line` and
+    /// `lineStart` have advanced past the row by the time it is reported).
+    private func position(at idx: Int, line: Int, lineStart: Int) -> (line: Int, column: Int, byteOffset: Int) {
+        (line, idx - lineStart + 1, byteAt(idx))
     }
 
-    // MARK: - Field state
+    /// The position at the end of the input (one past the last scalar).
+    private var eofPosition: (line: Int, column: Int, byteOffset: Int) {
+        (line, n - lineStart + 1, byteOffset.last.map { $0 + 1 } ?? 0)
+    }
+
+    // MARK: - Field end
 
     private enum FieldEnd {
         /// The field ended at a delimiter, which the caller must consume.
@@ -100,125 +80,251 @@ struct StrictParser {
 
     /// Parses all rows, including the header row.
     ///
-    /// - Precondition: `bytes` is valid UTF-8 (checked by the caller).
+    /// - Precondition: the input is valid UTF-8 (checked by the caller).
     mutating func parseRows() throws -> [[String]] {
-        if n == 0 { return [] }
-        if n >= 3, bytes[0] == 0xEF, bytes[1] == 0xBB, bytes[2] == 0xBF {
-            throw error(.byteOrderMark, at: 0)
+        return try parseRowsAndWarnings().rows
+    }
+
+    /// Parses all rows and returns them together with the warnings the
+    /// lenient reader recorded.
+    mutating func parseRowsAndWarnings() throws -> (rows: [[String]], warnings: [CSVWarning]) {
+        var warnings: [CSVWarning] = []
+        // BOM handling.
+        if n >= 1, scalars[0] == "\u{FEFF}" {
+            switch dialect.bom {
+            case .reject:
+                throw error(.byteOrderMark, at: 0)
+            case .strip:
+                i = 1
+            case .stripWithWarning:
+                warnings.append(warning(.byteOrderMark, at: 0))
+                i = 1
+            }
         }
+        if i >= n { return ([], warnings) }
         var rows: [[String]] = []
         var row: [String] = []
+        var headerCount: Int? = nil
         while true {
-            let end = try parseField(into: &row)
+            let end = try parseField(into: &row, warnings: &warnings)
             switch end {
             case .fieldComplete:
                 i += 1
             case .recordComplete:
+                if let hc = headerCount, row.count != hc {
+                    let p = position(at: rowStart, line: rowLine, lineStart: rowLineStart)
+                    if lenient {
+                        warnings.append(CSVWarning(kind: .raggedRow, line: p.line, column: p.column, byteOffset: p.byteOffset))
+                    } else {
+                        throw CSVError(kind: .raggedRow, line: p.line, column: p.column, byteOffset: p.byteOffset)
+                    }
+                }
+                if headerCount == nil { headerCount = row.count }
                 rows.append(row)
                 row = []
-                if i >= n { return rows }
+                rowStart = i
+                rowLine = line
+                rowLineStart = lineStart
+                if i >= n { return (rows, warnings) }
             }
         }
     }
 
-    private mutating func parseField(into row: inout [String]) throws -> FieldEnd {
-        if i < n, bytes[i] == quote {
-            return try parseQuotedField(into: &row)
+    private mutating func parseField(into row: inout [String], warnings: inout [CSVWarning]) throws -> FieldEnd {
+        if i < n, scalars[i] == quote {
+            return try parseQuotedField(into: &row, warnings: &warnings)
         }
-        return try parseUnquotedField(into: &row)
+        return try parseUnquotedField(into: &row, warnings: &warnings)
     }
 
-    private mutating func parseUnquotedField(into row: inout [String]) throws -> FieldEnd {
+    private mutating func parseUnquotedField(into row: inout [String], warnings: inout [CSVWarning]) throws -> FieldEnd {
         var field = ""
         while i < n {
-            let b = bytes[i]
-            if b == delimiter {
-                row.append(field)
+            let s = scalars[i]
+            if s == delimiter {
+                row.append(trimmed(field))
                 return .fieldComplete
             }
-            if b == quote {
+            if s == quote {
+                if lenient {
+                    warnings.append(warning(.quoteInUnquotedField, at: i))
+                    field.unicodeScalars.append(s)
+                    i += 1
+                    continue
+                }
                 throw error(.quoteInUnquotedField, at: i)
             }
-            if b == 0x0A {
-                row.append(field)
+            if s == "\n" {
+                row.append(trimmed(field))
                 consumeLF()
                 return .recordComplete
             }
-            if b == 0x0D {
-                if i + 1 < n, bytes[i + 1] == 0x0A {
-                    row.append(field)
+            if s == "\r" {
+                if i + 1 < n, scalars[i + 1] == "\n" {
+                    row.append(trimmed(field))
                     consumeCRLF()
+                    return .recordComplete
+                }
+                if lenient {
+                    warnings.append(warning(.bareCarriageReturn, at: i))
+                    row.append(trimmed(field))
+                    consumeCR()
                     return .recordComplete
                 }
                 throw error(.bareCarriageReturn, at: i)
             }
-            field.unicodeScalars.append(scalar(at: i))
-            i += Self.scalarLength(b)
+            field.unicodeScalars.append(s)
+            i += 1
         }
-        row.append(field)
+        row.append(trimmed(field))
         return .recordComplete
     }
 
-    private mutating func parseQuotedField(into row: inout [String]) throws -> FieldEnd {
+    private mutating func parseQuotedField(into row: inout [String], warnings: inout [CSVWarning]) throws -> FieldEnd {
         var field = ""
         i += 1 // opening quote
-        while true {
-            if i >= n {
-                throw error(.unclosedQuote, at: n)
-            }
-            let b = bytes[i]
-            if b == quote {
+        var closed = false
+        while i < n {
+            let s = scalars[i]
+            if s == quote {
                 i += 1
-                if i < n, bytes[i] == quote {
-                    field.unicodeScalars.append(makeScalar(UInt32(quote)))
+                if i < n, scalars[i] == quote {
+                    field.unicodeScalars.append(quote)
                     i += 1
                 } else {
+                    closed = true
                     break // closing quote consumed
                 }
-            } else if b == 0x0A {
-                field.unicodeScalars.append(makeScalar(0x0A))
+            } else if s == "\n" {
+                field.unicodeScalars.append(s)
                 consumeLF()
-            } else if b == 0x0D {
-                if i + 1 < n, bytes[i + 1] == 0x0A {
-                    field.unicodeScalars.append(makeScalar(0x0D))
-                    field.unicodeScalars.append(makeScalar(0x0A))
+            } else if s == "\r" {
+                if i + 1 < n, scalars[i + 1] == "\n" {
+                    field.unicodeScalars.append("\r")
+                    field.unicodeScalars.append("\n")
                     consumeCRLF()
+                } else if lenient {
+                    warnings.append(warning(.bareCarriageReturn, at: i))
+                    field.unicodeScalars.append("\r")
+                    consumeCR()
                 } else {
                     throw error(.bareCarriageReturn, at: i)
                 }
             } else {
-                field.unicodeScalars.append(scalar(at: i))
-                i += Self.scalarLength(b)
+                field.unicodeScalars.append(s)
+                i += 1
             }
         }
-        row.append(field)
+        if !closed {
+            // Reached EOF without a closing quote.
+            let p = eofPosition
+            if lenient {
+                warnings.append(CSVWarning(kind: .unclosedQuote, line: p.line, column: p.column, byteOffset: p.byteOffset))
+                row.append(field)
+                return .recordComplete
+            }
+            throw CSVError(kind: .unclosedQuote, line: p.line, column: p.column, byteOffset: p.byteOffset)
+        }
+        // `i` now points at the first scalar after the closing quote.
+        return try finishField(afterClosingQuote: field, into: &row, warnings: &warnings)
+    }
+
+    /// Handles whatever follows a quoted field's closing quote: a delimiter,
+    /// a record end, or (in lenient mode) more text, which is kept as content.
+    private mutating func finishField(afterClosingQuote field: String, into row: inout [String], warnings: inout [CSVWarning]) throws -> FieldEnd {
         if i >= n {
+            row.append(field)
             return .recordComplete
         }
-        let b = bytes[i]
-        if b == delimiter {
+        let s = scalars[i]
+        if s == delimiter {
+            row.append(field)
             return .fieldComplete
         }
-        if b == 0x0A {
+        if s == "\n" {
+            row.append(field)
             consumeLF()
             return .recordComplete
         }
-        if b == 0x0D, i + 1 < n, bytes[i + 1] == 0x0A {
-            consumeCRLF()
+        if s == "\r" {
+            if i + 1 < n, scalars[i + 1] == "\n" {
+                row.append(field)
+                consumeCRLF()
+                return .recordComplete
+            }
+            if lenient {
+                warnings.append(warning(.bareCarriageReturn, at: i))
+                row.append(field)
+                consumeCR()
+                return .recordComplete
+            }
+            throw error(.bareCarriageReturn, at: i)
+        }
+        // Some other scalar: text after the closing quote.
+        if lenient {
+            warnings.append(warning(.textAfterClosingQuote, at: i))
+            var f = field
+            while i < n {
+                let t = scalars[i]
+                if t == delimiter {
+                    row.append(f)
+                    return .fieldComplete
+                }
+                if t == "\n" {
+                    row.append(f)
+                    consumeLF()
+                    return .recordComplete
+                }
+                if t == "\r" {
+                    if i + 1 < n, scalars[i + 1] == "\n" {
+                        row.append(f)
+                        consumeCRLF()
+                        return .recordComplete
+                    }
+                    warnings.append(warning(.bareCarriageReturn, at: i))
+                    row.append(f)
+                    consumeCR()
+                    return .recordComplete
+                }
+                f.unicodeScalars.append(t)
+                i += 1
+            }
+            row.append(f)
             return .recordComplete
         }
         throw error(.textAfterClosingQuote, at: i)
     }
 
+    private func trimmed(_ f: String) -> String {
+        guard dialect.trim else { return f }
+        let scalars = Array(f.unicodeScalars)
+        var lo = 0
+        var hi = scalars.count
+        while lo < hi, isTrimSpace(scalars[lo]) { lo += 1 }
+        while hi > lo, isTrimSpace(scalars[hi - 1]) { hi -= 1 }
+        guard lo < hi else { return "" }
+        return String(String.UnicodeScalarView(scalars[lo..<hi]))
+    }
+
+    private func isTrimSpace(_ s: Unicode.Scalar) -> Bool {
+        s == " " || s == "\t"
+    }
+
     private mutating func consumeLF() {
         i += 1
         line += 1
-        lineStartByte = i
+        lineStart = i
     }
 
     private mutating func consumeCRLF() {
         i += 2
         line += 1
-        lineStartByte = i
+        lineStart = i
+    }
+
+    private mutating func consumeCR() {
+        i += 1
+        line += 1
+        lineStart = i
     }
 }

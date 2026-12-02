@@ -2,16 +2,27 @@ import Foundation
 
 /// The `CSV` library entry point.
 public enum CSV {
+    /// The result of a parse: the rows plus the warnings a lenient reader
+    /// recorded. In strict mode `warnings` is always empty.
+    public struct ParseResult {
+        /// The parsed rows, including the header row.
+        public let rows: [[String]]
+        /// Warnings recorded by the lenient reader (empty in strict mode).
+        public let warnings: [CSVWarning]
+    }
+
     /// Parses `data` (UTF-8) as CSV with the given dialect and returns the
     /// rows as arrays of fields, including the header row.
     ///
     /// Strict mode (the default): RFC 4180 plus LF record ends. Every
-    /// deviation is an error carrying line, column and byte offset.
+    /// deviation is an error carrying line, column and byte offset. In
+    /// lenient mode the common malformations are accepted and reported as
+    /// warnings (see `parseWithWarnings`).
     public static func parse(
         _ data: Data,
         dialect: Dialect = Dialect()
     ) throws -> [[String]] {
-        try parseBytes(Array(data))
+        try parseWithWarnings(data, dialect: dialect).rows
     }
 
     /// Parses `text` as CSV. The string is encoded to UTF-8 first, so the
@@ -20,15 +31,72 @@ public enum CSV {
         _ text: String,
         dialect: Dialect = Dialect()
     ) throws -> [[String]] {
-        try parseBytes(Array(text.utf8))
+        try parseWithWarnings(text, dialect: dialect).rows
     }
 
-    private static func parseBytes(_ bytes: [UInt8]) throws -> [[String]] {
+    /// Parses `data` (UTF-8) as CSV and returns the rows together with the
+    /// warnings a lenient reader recorded.
+    public static func parseWithWarnings(
+        _ data: Data,
+        dialect: Dialect = Dialect()
+    ) throws -> ParseResult {
+        try parseBytes(Array(data), dialect: dialect)
+    }
+
+    /// Parses `text` as CSV and returns the rows together with the warnings
+    /// a lenient reader recorded.
+    public static func parseWithWarnings(
+        _ text: String,
+        dialect: Dialect = Dialect()
+    ) throws -> ParseResult {
+        try parseBytes(Array(text.utf8), dialect: dialect)
+    }
+
+    private static func parseBytes(_ bytes: [UInt8], dialect: Dialect) throws -> ParseResult {
         guard isValidUTF8(bytes) else {
             throw CSVError(kind: .invalidUTF8)
         }
-        var parser = StrictParser(bytes: bytes)
-        return try parser.parseRows()
+        if let message = dialect.validate() {
+            throw CSVError(kind: .invalidDialect, message: message)
+        }
+        let (scalars, byteOffset) = decodeScalars(bytes)
+        var parser = CSVParser(scalars: scalars, byteOffset: byteOffset, dialect: dialect)
+        let (rows, warnings) = try parser.parseRowsAndWarnings()
+        return ParseResult(rows: rows, warnings: warnings)
+    }
+
+    /// Decodes valid UTF-8 bytes into scalars, recording the 0-based byte
+    /// offset of each scalar.
+    static func decodeScalars(_ bytes: [UInt8]) -> (scalars: [Unicode.Scalar], byteOffset: [Int]) {
+        var scalars: [Unicode.Scalar] = []
+        var offsets: [Int] = []
+        var i = 0
+        let n = bytes.count
+        while i < n {
+            offsets.append(i)
+            let b = bytes[i]
+            let len: Int
+            switch b {
+            case 0x00...0x7F: len = 1
+            case 0xC2...0xDF: len = 2
+            case 0xE0...0xEF: len = 3
+            case 0xF0...0xF4: len = 4
+            default: len = 1 // unreachable: input is validated UTF-8
+            }
+            var value = UInt32(b)
+            switch len {
+            case 1: value = UInt32(b)
+            case 2: value = (UInt32(b & 0x1F) << 6) | UInt32(bytes[i + 1] & 0x3F)
+            case 3: value = (UInt32(b & 0x0F) << 12) | (UInt32(bytes[i + 1] & 0x3F) << 6) | UInt32(bytes[i + 2] & 0x3F)
+            default: value = (UInt32(b & 0x07) << 18) | (UInt32(bytes[i + 1] & 0x3F) << 12)
+                | (UInt32(bytes[i + 2] & 0x3F) << 6) | UInt32(bytes[i + 3] & 0x3F)
+            }
+            if let s = Unicode.Scalar(value) {
+                scalars.append(s)
+            }
+            i += len
+        }
+        return (scalars, offsets)
     }
 
     /// Returns true when `bytes` is a well-formed UTF-8 sequence.
