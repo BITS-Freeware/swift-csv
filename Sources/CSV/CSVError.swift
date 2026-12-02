@@ -21,6 +21,10 @@ public struct CSVError: Error, CustomStringConvertible, Equatable {
         case invalidUTF8
         /// A row has a different field count than the header (strict mode).
         case raggedRow
+        /// A header name is empty (strict mode).
+        case emptyHeaderName
+        /// A header name appears more than once (strict mode).
+        case duplicateHeaderName
         /// The dialect is invalid (e.g. a line-break delimiter).
         case invalidDialect
         /// A feature of the library is not implemented yet.
@@ -39,6 +43,8 @@ public struct CSVError: Error, CustomStringConvertible, Equatable {
             return "not implemented"
         case let (kind, line?, column?, offset?):
             return "\(kind) at line \(line), column \(column), byte offset \(offset)"
+        case let (kind, line?, column?, _):
+            return "\(kind) at line \(line), column \(column)"
         default:
             if let message { return "\(kind): \(message)" }
             return "\(kind)"

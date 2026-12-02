@@ -19,6 +19,10 @@ public struct CSVWarning: Equatable {
         case byteOrderMark
         /// A row has a different field count than the first row.
         case raggedRow
+        /// A header name is empty (lenient mode).
+        case emptyHeaderName
+        /// A header name appears more than once (lenient mode).
+        case duplicateHeaderName
     }
 
     public let kind: Kind
@@ -30,6 +34,8 @@ public struct CSVWarning: Equatable {
         switch (kind, line, column, byteOffset) {
         case let (kind, line?, column?, offset?):
             return "\(kind) at line \(line), column \(column), byte offset \(offset)"
+        case let (kind, line?, column?, _):
+            return "\(kind) at line \(line), column \(column)"
         default:
             return "\(kind)"
         }

@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M3 (headers and rows) — next.
-- **Last done:** M2: dialects and lenient mode. `CSV.Dialect` (delimiter, quote, record end, BOM, trim, lenient), `CSVWarning`, `CSV.ParseResult` + `parseWithWarnings`, `docs/DIALECTS.md`, decision 0003. Parser is dialect-driven and scalar-based (multi-byte delimiter/quote). Lenient accepts each malformation as a warning; strict still rejects each. `location_coordinates.csv` passes in lenient mode. 44 tests green.
-- **Next step:** M3: map rows to/from `Codable` types (header-driven), per ROADMAP.
+- **Current milestone:** M4 (writer) — next.
+- **Last done:** M3: headers and rows. `CSV.parseTable` + `HeaderMode` (firstRow/supplied/none), `CSV.Row` (lookup by index and name), `CSV.Table`. Duplicate/empty header names are strict errors, lenient warnings; supplied-header width mismatch is a `raggedRow` error/warning. Decision 0004. 66 tests green.
+- **Next step:** M4: writer that quotes only when needed (or always), doubles quotes, writes the dialect's record end; round-trip `read(write(table)) == table` for 1,000 seeded random tables in each dialect.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -19,7 +19,8 @@
 
 ## Log
 
-- 2026-12-02: M2 pushed; dialects + lenient mode, `docs/DIALECTS.md`, decision 0003, 44 tests green locally.
+- 2026-12-02: M3 done locally; `parseTable`/`HeaderMode`/`Row`/`Table`, duplicate+empty header handling, decision 0004, 66 tests green.
+- 2026-12-02: M2 pushed (bb51d9d); also untracked the `.build/` artifacts that were committed by mistake in M1 (64801aa, no history rewrite). 44 tests green locally.
 - 2026-12-02: M1 pushed; strict reader + RFC 4180 §2 tests, 23 tests green locally.
 - 2026-12-02: M0 pushed (4af57fc); CI green on ubuntu-latest and macos-latest. M0 done.
 - 2026-12-02: repository set up with README, AGENTS, ROADMAP and STATUS.
