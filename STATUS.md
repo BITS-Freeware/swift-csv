@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M4 (writer) — done locally, pending push.
-- **Last done:** M4 writer: `CSV.write` quotes only when needed (or always), doubles quotes, writes the dialect's record end after every row (incl. last). Round-trip `read(write(table)) == table` for 1,000 seeded random tables in each of 5 dialects. Bare CR inside a quoted field is content; bare CR outside quotes is a record terminator only in the CR dialect. Decision 0005. 78 tests green.
-- **Next step:** run `scripts/check.sh`, commit and push M4, check CI.
+- **Current milestone:** M5 (streaming) — starting.
+- **Last done:** M4 pushed (604d6fc), CI green. Writer `CSV.write` (quote-when-needed / always, doubled quotes, record end after every row), round-trip 1,000 seeded tables × 5 dialects, bare-CR semantics, decision 0005. 78 tests green.
+- **Next step:** M5: streaming reader from `FileHandle`/`URL`/`AsyncSequence` of bytes in chunks; handle a quoted field or multi-byte char split across chunk boundaries; flat memory. Done when: every suite case split at every byte boundary yields the same rows, and a 200 MB file reads with peak memory under 32 MB (Linux, `scripts/check.sh` long mode, recorded in `docs/PERF.md`).
 - **Blocked on:** nothing.
 
 ## Notes
@@ -19,7 +19,7 @@
 
 ## Log
 
-- 2026-12-02: M4 done locally; `CSV.write` (quote-when-needed / always, doubled quotes, record end after every row), round-trip 1,000 seeded tables × 5 dialects, bare-CR semantics, decision 0005, 78 tests green.
+- 2026-12-02: M4 pushed (604d6fc), CI green; `CSV.write` (quote-when-needed / always, doubled quotes, record end after every row), round-trip 1,000 seeded tables × 5 dialects, bare-CR semantics, decision 0005, 78 tests green.
 - 2026-12-02: M3 done locally; `parseTable`/`HeaderMode`/`Row`/`Table`, duplicate+empty header handling, decision 0004, 66 tests green.
 - 2026-12-02: M2 pushed (bb51d9d); also untracked the `.build/` artifacts that were committed by mistake in M1 (64801aa, no history rewrite). 44 tests green locally.
 - 2026-12-02: M1 pushed; strict reader + RFC 4180 §2 tests, 23 tests green locally.
