@@ -3,7 +3,7 @@ import XCTest
 @testable import CSV
 
 /// A small deterministic RNG so the round-trip test is reproducible.
-private struct SplitMix64: RandomNumberGenerator {
+struct SplitMix64: RandomNumberGenerator {
     private var state: UInt64
     init(seed: UInt64) { state = seed }
     mutating func next() -> UInt64 {
@@ -78,7 +78,7 @@ final class WriterTests: XCTestCase {
         "start\"quote", "delim,quote\"", "multi\nline\r\nwith\rcr", "it's"
     ]
 
-    private static func randomTable(rows: Int, cols: Int, rng: inout SplitMix64) -> (header: [String], rows: [[String]]) {
+    static func randomTable(rows: Int, cols: Int, rng: inout SplitMix64) -> (header: [String], rows: [[String]]) {
         let header = (0..<cols).map { _ in Self.fieldAlphabet[Int(rng.next() % UInt64(Self.fieldAlphabet.count))] }
         // Make header names non-empty and unique so the strict table reader
         // accepts them (empty or duplicate header names are errors).

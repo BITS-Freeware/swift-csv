@@ -12,6 +12,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "CSV"),
+        .executableTarget(name: "CSVBenchmark", dependencies: ["CSV"]),
         .testTarget(
             name: "CSVTests",
             dependencies: ["CSV"],
