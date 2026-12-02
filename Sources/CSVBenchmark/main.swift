@@ -148,6 +148,71 @@ func streamRead(path: String, chunk: Int) throws -> (rows: Int, peakFootprint: I
     return (rowCount, maxFootprint)
 }
 
+// MARK: - Performance benchmark (M7)
+
+/// Generates exactly `rowCount` rows of `fieldCount` fields as CSV bytes
+/// (with a header). Fields are a deterministic, quote-free pattern, so the
+/// writer never needs to quote and the reader's hot path is exercised.
+/// Returns the bytes and the number of data rows.
+func generatePerfCSV(rows: Int, fields: Int) -> (data: Data, rowCount: Int) {
+    var out = Data()
+    // Header.
+    var header = ""
+    for c in 0..<fields {
+        if c > 0 { header += "," }
+        header += "f\(c)"
+    }
+    out.append(Data((header + "\n").utf8))
+    for r in 0..<rows {
+        var row = ""
+        for c in 0..<fields {
+            if c > 0 { row += "," }
+            row += "v\(r)-\(c)"
+        }
+        out.append(Data((row + "\n").utf8))
+    }
+    return (out, rows)
+}
+
+/// Times a streaming read of `data` in `chunk`-byte chunks. Returns the
+/// number of rows emitted (header included) and the wall-clock seconds.
+func timeRead(_ data: Data, chunk: Int) -> (rows: Int, seconds: Double) {
+    var rowCount = 0
+    let parser = CSVStreamParser(dialect: Dialect()) { _ in rowCount += 1 }
+    let start = Date()
+    var offset = 0
+    while offset < data.count {
+        let end = min(offset + chunk, data.count)
+        parser.feed(data.subdata(in: offset..<end))
+        offset = end
+    }
+    parser.finish()
+    let seconds = Date().timeIntervalSince(start)
+    if let e = parser.error {
+        FileHandle.standardError.write("read error: \(e)\n".data(using: .utf8)!)
+    }
+    return (rowCount, seconds)
+}
+
+/// Times a write of `rowCount` rows of `fieldCount` fields. Returns the
+/// output byte count and the wall-clock seconds.
+func timeWrite(rows: Int, fields: Int) -> (bytes: Int, seconds: Double) {
+    var header: [String] = []
+    for c in 0..<fields { header.append("f\(c)") }
+    var allRows: [[String]] = []
+    allRows.reserveCapacity(rows)
+    for r in 0..<rows {
+        var row: [String] = []
+        row.reserveCapacity(fields)
+        for c in 0..<fields { row.append("v\(r)-\(c)") }
+        allRows.append(row)
+    }
+    let start = Date()
+    let data = CSV.write(header: header, rows: allRows, dialect: Dialect(recordEnd: .lf))
+    let seconds = Date().timeIntervalSince(start)
+    return (data.count, seconds)
+}
+
 // MARK: - Entry point
 
 func main() throws {
@@ -156,6 +221,8 @@ func main() throws {
     var mode = "memory"
     var dir: String? = nil
     var maxMB: Double? = nil
+    var perfRows = 1_000_000
+    var perfFields = 10
     var args = Array(CommandLine.arguments.dropFirst())
     while !args.isEmpty {
         let a = args.removeFirst()
@@ -180,9 +247,35 @@ func main() throws {
                 throw BenchError.badArg("--max-mb")
             }
             maxMB = v
+        case "--rows":
+            guard !args.isEmpty, let v = Int(args.removeFirst()) else {
+                throw BenchError.badArg("--rows")
+            }
+            perfRows = v
+        case "--fields":
+            guard !args.isEmpty, let v = Int(args.removeFirst()) else {
+                throw BenchError.badArg("--fields")
+            }
+            perfFields = v
         default:
             mode = a
         }
+    }
+
+    if mode == "perf" {
+        // M7 performance benchmark: read and write `perfRows` rows of
+        // `perfFields` fields and report the wall-clock times.
+        let (data, _) = generatePerfCSV(rows: perfRows, fields: perfFields)
+        let read = timeRead(data, chunk: chunk)
+        let write = timeWrite(rows: perfRows, fields: perfFields)
+        print("rows=\(perfRows)")
+        print("fields=\(perfFields)")
+        print("input_bytes=\(data.count)")
+        print("read_rows=\(read.rows)")
+        print("read_seconds=\(String(format: "%.3f", read.seconds))")
+        print("write_bytes=\(write.bytes)")
+        print("write_seconds=\(String(format: "%.3f", write.seconds))")
+        return
     }
 
     let base = dir.map { URL(fileURLWithPath: $0) }
