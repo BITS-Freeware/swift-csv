@@ -165,6 +165,11 @@ struct CSVParser {
                     consumeCRLF()
                     return .recordComplete
                 }
+                if dialect.recordEnd == .cr {
+                    row.append(trimmed(field))
+                    consumeCR()
+                    return .recordComplete
+                }
                 if lenient {
                     warnings.append(warning(.bareCarriageReturn, at: i))
                     row.append(trimmed(field))
@@ -203,12 +208,12 @@ struct CSVParser {
                     field.unicodeScalars.append("\r")
                     field.unicodeScalars.append("\n")
                     consumeCRLF()
-                } else if lenient {
-                    warnings.append(warning(.bareCarriageReturn, at: i))
+                } else {
+                    // A bare CR inside a quoted field is data, not a record
+                    // separator: the field is quoted precisely because it
+                    // contains a line break.
                     field.unicodeScalars.append("\r")
                     consumeCR()
-                } else {
-                    throw error(.bareCarriageReturn, at: i)
                 }
             } else {
                 field.unicodeScalars.append(s)
@@ -250,6 +255,11 @@ struct CSVParser {
             if i + 1 < n, scalars[i + 1] == "\n" {
                 row.append(field)
                 consumeCRLF()
+                return .recordComplete
+            }
+            if dialect.recordEnd == .cr {
+                row.append(field)
+                consumeCR()
                 return .recordComplete
             }
             if lenient {

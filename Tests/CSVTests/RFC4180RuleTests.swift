@@ -48,16 +48,10 @@ final class RFC4180RuleTests: XCTestCase {
         }
     }
 
-    func testBareCarriageReturnInsideQuotedFieldIsAnError() {
-        do {
-            _ = try parse("\"a\rb\",c")
-            XCTFail("expected bareCarriageReturn")
-        } catch let e as CSVError where e.kind == .bareCarriageReturn {
-            XCTAssertEqual(e.line, 1)
-            XCTAssertEqual(e.byteOffset, 2)
-        } catch {
-            XCTFail("wrong error: \(error)")
-        }
+    func testBareCarriageReturnInsideQuotedFieldIsContent() throws {
+        // A quoted field may contain a bare CR: it is data, not a record
+        // separator. (The bareCarriageReturn rule applies to unquoted text.)
+        XCTAssertEqual(try parse("\"a\rb\",c"), [["a\rb", "c"]])
     }
 
     // MARK: - The last field may be followed by an optional ending comma
