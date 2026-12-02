@@ -27,6 +27,14 @@ public struct CSVError: Error, CustomStringConvertible, Equatable {
         case duplicateHeaderName
         /// The dialect is invalid (e.g. a line-break delimiter).
         case invalidDialect
+        /// A field's text does not parse as the expected scalar type
+        /// (e.g. `notanint` for an `Int` column).
+        case invalidField
+        /// A required column is absent from the header.
+        case missingColumn
+        /// The row type is not flat: a nested struct, array, or other
+        /// non-scalar type was encountered.
+        case notFlat
         /// A feature of the library is not implemented yet.
         case notImplemented
     }
