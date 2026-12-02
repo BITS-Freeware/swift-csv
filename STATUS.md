@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M6 (Codable) — starting.
-- **Last done:** M5 pushed (f9ef453), CI green. Streaming reader `CSVStreamParser` (chunked `feed`/`finish`), `read(url:)`/`read(fileHandle:)`/`read(from: AsyncSequence)` entry points, every suite case split at every byte boundary yields the same rows, multi-byte/quoted fields split across boundaries handled. 200 MB file reads at 23.5 MB peak on Linux (under the 32 MB gate, `docs/PERF.md`); macOS peak is the OS file-read path (decision 0006). 93 tests green.
-- **Next step:** M6: `CSVDecoder`/`CSVEncoder` for flat `Codable` types — columns by header name or `CodingKeys`, optionals as empty fields, numbers, `Bool` (configurable spellings), `Date` (configurable strategy), `Decimal`, nested types rejected with a clear error. Done when: unit tests cover each supported type and each error, and decode-then-encode of a suite file with a matching type gives back the same bytes in strict mode.
+- **Current milestone:** M7 (Performance) — starting.
+- **Last done:** M6 pushed (0de9de8 + 5a017db), CI green. `CSVDecoder`/`CSVEncoder` map flat `Codable` types by header name: scalars (Bool, String, Int/Int8-64, UInt/UInt8-64, Double, Float, Decimal, Date) and optionals; configurable `Bool`/`Date` strategies; `.invalidField`/`.missingColumn`/`.notFlat` errors. Header derived from the type's stored properties (Mirror, declaration order) so a nil optional still gets its column as an empty field. 116 tests green incl. strict round-trip.
+- **Next step:** M7: benchmark (read + write 1,000,000 rows × 10 fields; record times in `docs/PERF.md`) and a quick mode in `scripts/check.sh`. Optimize the reader's hot loop over UTF-8 bytes without unsafe code outside one documented file. Done when: the benchmark runs in `scripts/check.sh` and `docs/PERF.md` records the numbers.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -19,6 +19,7 @@
 
 ## Log
 
+- 2026-12-02: M6 done (0de9de8 + 5a017db), CI green. Codable support for flat types; 116 tests green incl. strict round-trip. M7 (Performance) next.
 - 2026-12-02: M5 done (f9ef453), CI green. 200 MB streaming read peaks at 23.5 MB on Linux (under the 32 MB gate); recorded in `docs/PERF.md`. M6 (Codable) next.
 - 2026-12-02: M5 streaming reader + convenience entry points; every-byte-boundary test; 93 tests green. Memory gate wired for Linux (decision 0006); `scripts/check.sh long` + CI long mode; `docs/PERF.md` created.
 - 2026-12-02: M4 pushed (604d6fc), CI green; `CSV.write` (quote-when-needed / always, doubled quotes, record end after every row), round-trip 1,000 seeded tables × 5 dialects, bare-CR semantics, decision 0005, 78 tests green.
