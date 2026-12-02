@@ -5,11 +5,11 @@
       "name" : "swift-csv",
       "path" : "/Users/agent/.hermes/profiles/geist9/work/Geist9",
       "projects" : [
-        "90714d939e4a6f3d4db5a1f23a900b959d7e4833bceddd365358986f92cd0e74",
+        "b8a4628cd731a077539c65e574991dcd9476d2e31cf21fbaa786292afc3f49ba",
         "5e2ed07e73ae38dd67cbb1e79fa487291d81c3d14e161e49a5c12dd976cfd9c9"
       ]
     },
-    "signature" : "513383dd2507b8b2da0c15a7346d7b1996e9e9a7ba189d0b65b60e1e54bc60c3",
+    "signature" : "0f6de95c4d4179d33f58c0c1a661fe8b027a38a83ba3c285453caacb32f02a6b",
     "type" : "workspace"
   },
   {
@@ -207,6 +207,14 @@
               {
                 "fileType" : "sourcecode.swift",
                 "guid" : "PACKAGE:geist9::MAINGROUP::REF_2::REF_0",
+                "name" : "RFC4180RuleTests.swift",
+                "path" : "RFC4180RuleTests.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:geist9::MAINGROUP::REF_2::REF_1",
                 "name" : "SpectrumConformanceTests.swift",
                 "path" : "SpectrumConformanceTests.swift",
                 "sourceTree" : "<group>",
@@ -214,7 +222,7 @@
               },
               {
                 "fileType" : "sourcecode.swift",
-                "guid" : "PACKAGE:geist9::MAINGROUP::REF_2::REF_1",
+                "guid" : "PACKAGE:geist9::MAINGROUP::REF_2::REF_2",
                 "name" : "SpectrumHarness.swift",
                 "path" : "SpectrumHarness.swift",
                 "sourceTree" : "<group>",
@@ -268,6 +276,14 @@
                 "path" : "Dialect.swift",
                 "sourceTree" : "<group>",
                 "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:geist9::MAINGROUP::REF_5::REF_3",
+                "name" : "StrictParser.swift",
+                "path" : "StrictParser.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
               }
             ],
             "guid" : "PACKAGE:geist9::MAINGROUP::REF_5",
@@ -301,6 +317,14 @@
                 "path" : "Dialect.swift",
                 "sourceTree" : "<group>",
                 "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:geist9::MAINGROUP::REF_6::REF_3",
+                "name" : "StrictParser.swift",
+                "path" : "StrictParser.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
               }
             ],
             "guid" : "PACKAGE:geist9::MAINGROUP::REF_6",
@@ -322,17 +346,17 @@
       "projectIsPackage" : "true",
       "projectName" : "swift-csv",
       "targets" : [
-        "1554b5dae32fe583c98398e66bef7ee0f7fb94d2c12b6f7f841503d37a346638",
+        "ca239e60e289494d4e7622afb6f26116cbc9a527c6fa6e2765e9a7ac991ed22b",
         "70eb18e6bbaf804f79a5313c34fdb6ef5355959e2726d700e5cb6b3d994e5b72",
         "9b6ee978a775bc0150e8e58269e93219d653a5b6fb030e8ab814f4595cc21ff3",
         "45f1a53081acb71a26c957c1e0e4cecab6991a3d6e38b3e89ea0463c6c22090a",
         "b468bf866ee0e923ba20011f138666e1e4e1782e78d16a1e0cf3017a92c086af",
-        "b207a1ab73cdae49472f815146083e4693a600e903e719ccc674fee724b5ad5f",
-        "34dd36b242173aa471f632dc9fd096ee2879d8603629cdca0b2198c1d625345f",
+        "7098ee9aa7563c8b12b08250ad7b64a4d1c5c64236a6b2453dbe1488c98fbbc3",
+        "948737a02bf0099aa5aa112355feadc0f028826292fc00d3bf7d9ce50d7c398f",
         "fa459a27f340916d6bd5ed436e0ab15c7f7cfa5a6f61bb8177d01308a0ae0f10"
       ]
     },
-    "signature" : "90714d939e4a6f3d4db5a1f23a900b959d7e4833bceddd365358986f92cd0e74",
+    "signature" : "b8a4628cd731a077539c65e574991dcd9476d2e31cf21fbaa786292afc3f49ba",
     "type" : "project"
   },
   {
@@ -530,6 +554,15 @@
 
               ],
               "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:geist9::MAINGROUP::REF_2::REF_2",
+              "guid" : "PACKAGE-PRODUCT:geist9_CSVTests.CSVTests::BUILDPHASE_0::2",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
             }
           ],
           "guid" : "PACKAGE-PRODUCT:geist9_CSVTests.CSVTests::BUILDPHASE_0",
@@ -594,7 +627,7 @@
       "productTypeIdentifier" : "com.apple.product-type.bundle.unit-test",
       "type" : "standard"
     },
-    "signature" : "1554b5dae32fe583c98398e66bef7ee0f7fb94d2c12b6f7f841503d37a346638",
+    "signature" : "ca239e60e289494d4e7622afb6f26116cbc9a527c6fa6e2765e9a7ac991ed22b",
     "type" : "target"
   },
   {
@@ -1044,6 +1077,15 @@
 
               ],
               "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:geist9::MAINGROUP::REF_5::REF_3",
+              "guid" : "PACKAGE-TARGET:CSV::BUILDPHASE_0::3",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
             }
           ],
           "guid" : "PACKAGE-TARGET:CSV::BUILDPHASE_0",
@@ -1070,7 +1112,7 @@
       "productTypeIdentifier" : "org.swift.product-type.library.static",
       "type" : "standard"
     },
-    "signature" : "b207a1ab73cdae49472f815146083e4693a600e903e719ccc674fee724b5ad5f",
+    "signature" : "7098ee9aa7563c8b12b08250ad7b64a4d1c5c64236a6b2453dbe1488c98fbbc3",
     "type" : "target"
   },
   {
@@ -1366,6 +1408,15 @@
 
               ],
               "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:geist9::MAINGROUP::REF_6::REF_3",
+              "guid" : "PACKAGE-TARGET:CSV-1DB3FA67-dynamic::BUILDPHASE_0::3",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
             }
           ],
           "guid" : "PACKAGE-TARGET:CSV-1DB3FA67-dynamic::BUILDPHASE_0",
@@ -1391,7 +1442,7 @@
       "productTypeIdentifier" : "com.apple.product-type.library.dynamic",
       "type" : "standard"
     },
-    "signature" : "34dd36b242173aa471f632dc9fd096ee2879d8603629cdca0b2198c1d625345f",
+    "signature" : "948737a02bf0099aa5aa112355feadc0f028826292fc00d3bf7d9ce50d7c398f",
     "type" : "target"
   },
   {

@@ -13,26 +13,15 @@ struct SpectrumCase {
 /// Loads and runs the vendored csv-spectrum suite.
 ///
 /// The suite is the conformance oracle for M1: every case must parse and
-/// match its expected JSON. Until the reader exists, every case is listed
-/// in `expectedFailuresM0` and must fail with `notImplemented` — cases are
-/// listed, never skipped silently.
+/// match its expected JSON — except the cases in `strictModeFailures`,
+/// which are listed (never skipped) as expected to fail in strict mode and
+/// must pass in lenient mode once M2 lands.
 enum SpectrumHarness {
-    /// Cases expected to fail while the reader is not implemented (M0).
-    /// Remove a name from this set once its case passes; the test then
-    /// requires it to pass.
-    static let expectedFailuresM0: Set<String> = [
-        "comma_in_quotes.csv",
-        "empty.csv",
-        "empty_crlf.csv",
-        "escaped_quotes.csv",
-        "json.csv",
-        "location_coordinates.csv",
-        "newlines.csv",
-        "newlines_crlf.csv",
-        "quotes_and_newlines.csv",
-        "simple.csv",
-        "simple_crlf.csv",
-        "utf8.csv",
+    /// Cases that are not valid strict CSV (decision 0002). Each must fail
+    /// in strict mode with exactly the listed error kind, and must pass in
+    /// lenient mode after M2.
+    static let strictModeFailures: [String: CSVError.Kind] = [
+        "location_coordinates.csv": .quoteInUnquotedField,
     ]
 
     struct SuiteError: Error, CustomStringConvertible {

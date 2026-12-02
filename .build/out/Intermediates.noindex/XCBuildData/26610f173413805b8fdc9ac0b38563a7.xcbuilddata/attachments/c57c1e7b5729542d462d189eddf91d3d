@@ -1,0 +1,59 @@
+{
+  "" : {
+    "diagnostics" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/CSVTests-primary.dia",
+    "emit-module-dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/CSVTests-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/CSVTests-primary-emit-module.dia",
+    "pch" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/CSVTests-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/CSVTests-primary.swiftdeps"
+  },
+  "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/DerivedSources/resource_bundle_accessor.swift" : {
+    "const-values" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/resource_bundle_accessor.swiftconstvalues",
+    "dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/resource_bundle_accessor.d",
+    "diagnostics" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/resource_bundle_accessor.dia",
+    "index-unit-output-path" : "/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/resource_bundle_accessor.o",
+    "llvm-bc" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/resource_bundle_accessor.bc",
+    "object" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/resource_bundle_accessor.o",
+    "swift-dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/resource_bundle_accessor.swiftdeps",
+    "swiftmodule" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/resource_bundle_accessor~partial.swiftmodule"
+  },
+  "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/DerivedSources/test_entry_point.swift" : {
+    "const-values" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/test_entry_point.swiftconstvalues",
+    "dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/test_entry_point.d",
+    "diagnostics" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/test_entry_point.dia",
+    "index-unit-output-path" : "/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/test_entry_point.o",
+    "llvm-bc" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/test_entry_point.bc",
+    "object" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/test_entry_point.o",
+    "swift-dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/test_entry_point.swiftdeps",
+    "swiftmodule" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/test_entry_point~partial.swiftmodule"
+  },
+  "/Users/agent/.hermes/profiles/geist9/work/Geist9/Tests/CSVTests/RFC4180RuleTests.swift" : {
+    "const-values" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/RFC4180RuleTests.swiftconstvalues",
+    "dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/RFC4180RuleTests.d",
+    "diagnostics" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/RFC4180RuleTests.dia",
+    "index-unit-output-path" : "/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/RFC4180RuleTests.o",
+    "llvm-bc" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/RFC4180RuleTests.bc",
+    "object" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/RFC4180RuleTests.o",
+    "swift-dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/RFC4180RuleTests.swiftdeps",
+    "swiftmodule" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/RFC4180RuleTests~partial.swiftmodule"
+  },
+  "/Users/agent/.hermes/profiles/geist9/work/Geist9/Tests/CSVTests/SpectrumConformanceTests.swift" : {
+    "const-values" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumConformanceTests.swiftconstvalues",
+    "dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumConformanceTests.d",
+    "diagnostics" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumConformanceTests.dia",
+    "index-unit-output-path" : "/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumConformanceTests.o",
+    "llvm-bc" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumConformanceTests.bc",
+    "object" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumConformanceTests.o",
+    "swift-dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumConformanceTests.swiftdeps",
+    "swiftmodule" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumConformanceTests~partial.swiftmodule"
+  },
+  "/Users/agent/.hermes/profiles/geist9/work/Geist9/Tests/CSVTests/SpectrumHarness.swift" : {
+    "const-values" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumHarness.swiftconstvalues",
+    "dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumHarness.d",
+    "diagnostics" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumHarness.dia",
+    "index-unit-output-path" : "/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumHarness.o",
+    "llvm-bc" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumHarness.bc",
+    "object" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumHarness.o",
+    "swift-dependencies" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumHarness.swiftdeps",
+    "swiftmodule" : "/Users/agent/.hermes/profiles/geist9/work/Geist9/.build/out/Intermediates.noindex/swift-csv.build/Debug/CSVTests-p.build/Objects-normal/arm64/SpectrumHarness~partial.swiftmodule"
+  }
+}

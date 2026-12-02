@@ -3,8 +3,8 @@ import Foundation
 /// Errors produced by the CSV library.
 ///
 /// Every error carries the position in the input where the problem was
-/// found: the 1-based line, the 1-based column, and the 0-based byte
-/// offset. `notImplemented` has no position.
+/// found: the 1-based line, the 1-based column (Unicode scalars), and the
+/// 0-based byte offset. `notImplemented` has no position.
 public struct CSVError: Error, CustomStringConvertible, Equatable {
     public enum Kind: Equatable {
         /// A quote character inside an unquoted field.
@@ -13,6 +13,10 @@ public struct CSVError: Error, CustomStringConvertible, Equatable {
         case unclosedQuote
         /// Text after the closing quote of a quoted field.
         case textAfterClosingQuote
+        /// A CR that is not part of a CRLF record end (strict mode).
+        case bareCarriageReturn
+        /// A byte order mark at the start of the input (strict mode).
+        case byteOrderMark
         /// The input is not valid UTF-8.
         case invalidUTF8
         /// A row has a different field count than the header (strict mode).
