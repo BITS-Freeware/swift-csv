@@ -1,0 +1,9 @@
+Target dependency graph (4 targets)
+Target 'AllExcludingTests' in project 'Aggregate'
+➜ Explicit dependency on target 'swift-csv_CSVTests' in project 'swift-csv'
+➜ Explicit dependency on target 'CSV-product' in project 'swift-csv'
+➜ Explicit dependency on target 'CSV' in project 'swift-csv'
+Target 'CSV-product' in project 'swift-csv'
+➜ Explicit dependency on target 'CSV' in project 'swift-csv'
+Target 'CSV' in project 'swift-csv' (no dependencies)
+Target 'swift-csv_CSVTests' in project 'swift-csv' (no dependencies)

@@ -1,0 +1,46 @@
+import Foundation
+
+/// Errors produced by the CSV library.
+///
+/// Every error carries the position in the input where the problem was
+/// found: the 1-based line, the 1-based column, and the 0-based byte
+/// offset. `notImplemented` has no position.
+public struct CSVError: Error, CustomStringConvertible, Equatable {
+    public enum Kind: Equatable {
+        /// A quote character inside an unquoted field.
+        case quoteInUnquotedField
+        /// A quoted field that is never closed.
+        case unclosedQuote
+        /// Text after the closing quote of a quoted field.
+        case textAfterClosingQuote
+        /// The input is not valid UTF-8.
+        case invalidUTF8
+        /// A row has a different field count than the header (strict mode).
+        case raggedRow
+        /// A feature of the library is not implemented yet.
+        case notImplemented
+    }
+
+    public let kind: Kind
+    public let line: Int?
+    public let column: Int?
+    public let byteOffset: Int?
+
+    public var description: String {
+        switch (kind, line, column, byteOffset) {
+        case (.notImplemented, _, _, _):
+            return "not implemented"
+        case let (kind, line?, column?, offset?):
+            return "\(kind) at line \(line), column \(column), byte offset \(offset)"
+        default:
+            return "\(kind)"
+        }
+    }
+
+    init(kind: Kind, line: Int? = nil, column: Int? = nil, byteOffset: Int? = nil) {
+        self.kind = kind
+        self.line = line
+        self.column = column
+        self.byteOffset = byteOffset
+    }
+}
