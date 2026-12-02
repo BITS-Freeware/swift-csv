@@ -23,3 +23,32 @@ and fails the build if the parser's resident memory exceeds it. The 23.5 MB
 peak (1,417,837 rows, 199,999,990 bytes, 64 KB chunks) is the parser's own
 resident memory: the scalar buffer holds one line plus a lookahead scalar, and
 the row/field buffers hold one row, so it is flat regardless of file size.
+
+## M7 — Throughput (1,000,000 rows × 10 fields, release build)
+
+The benchmark generates a deterministic 98,888,930-byte CSV (header plus
+1,000,000 rows of 10 unquoted fields), then times a streaming read of those
+bytes and a write of the same table. It runs in `scripts/check.sh quick`
+(release build) and the numbers below are recorded from that run.
+
+| Operation | Bytes | Time |
+|-----------|-------|------|
+| Read (streaming, 64 KB chunks) | 98,888,930 | 1.97 s |
+| Write | 98,888,930 | 0.67 s |
+
+Machine: Apple M6, 12 cores, macOS 27.2.1, Swift release build (`-O`).
+Throughput is about 50 MB/s read and 148 MB/s write.
+
+Two optimizations landed with this milestone:
+
+- **Reader ASCII fast path.** The hot loop decodes UTF-8 byte by byte. For
+  the common case where a byte is ASCII (`< 0x80`) it is its own scalar and
+  always valid, so the loop now appends it directly and skips the multi-byte
+  length/decode machinery. Non-ASCII bytes take the unchanged path, so the
+  behavior is identical and no `unsafe` code is introduced.
+- **Writer builds `Data` directly.** The writer previously accumulated every
+  field into one `[Unicode.Scalar]` array (about 395 MB for this input), then
+  converted it to a `String`, then to `Data` — three passes over the data. It
+  now appends UTF-8 bytes straight into the output `Data`, precomputing the
+  delimiter, quote and record-end byte sequences once. This cut the write time
+  from 3.07 s to 0.67 s.
