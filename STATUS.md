@@ -1,9 +1,9 @@
 # Status
 
-- **Current milestone:** M5 (streaming) — in progress.
-- **Last done:** M5 streaming reader built and tested: `CSVStreamParser` (chunked `feed`/`finish`), `read(url:)`/`read(fileHandle:)`/`read(from: AsyncSequence)` convenience entry points, every suite case split at every byte boundary yields the same rows (test at `StreamingTests.swift:30`), multi-byte chars and quoted fields split across boundaries handled. 93 tests green.
-- **Next step:** M5 memory gate. Parser buffers verified flat (`scalars` ~110, one field, one row); the macOS "peak" is the OS file-read path, not the parser. Added `--max-mb` gate (enforced on Linux only, where `VmHWM`/RSS excludes file-backed pages), `scripts/check.sh long` runs the 200 MB benchmark with the 32 MB gate, CI runs long mode on Linux. Record the Linux peak in `docs/PERF.md` once CI reports it.
-- **Blocked on:** nothing (Linux peak number pending CI).
+- **Current milestone:** M6 (Codable) — starting.
+- **Last done:** M5 pushed (f9ef453), CI green. Streaming reader `CSVStreamParser` (chunked `feed`/`finish`), `read(url:)`/`read(fileHandle:)`/`read(from: AsyncSequence)` entry points, every suite case split at every byte boundary yields the same rows, multi-byte/quoted fields split across boundaries handled. 200 MB file reads at 23.5 MB peak on Linux (under the 32 MB gate, `docs/PERF.md`); macOS peak is the OS file-read path (decision 0006). 93 tests green.
+- **Next step:** M6: `CSVDecoder`/`CSVEncoder` for flat `Codable` types — columns by header name or `CodingKeys`, optionals as empty fields, numbers, `Bool` (configurable spellings), `Date` (configurable strategy), `Decimal`, nested types rejected with a clear error. Done when: unit tests cover each supported type and each error, and decode-then-encode of a suite file with a matching type gives back the same bytes in strict mode.
+- **Blocked on:** nothing.
 
 ## Notes
 
@@ -19,6 +19,7 @@
 
 ## Log
 
+- 2026-12-02: M5 done (f9ef453), CI green. 200 MB streaming read peaks at 23.5 MB on Linux (under the 32 MB gate); recorded in `docs/PERF.md`. M6 (Codable) next.
 - 2026-12-02: M5 streaming reader + convenience entry points; every-byte-boundary test; 93 tests green. Memory gate wired for Linux (decision 0006); `scripts/check.sh long` + CI long mode; `docs/PERF.md` created.
 - 2026-12-02: M4 pushed (604d6fc), CI green; `CSV.write` (quote-when-needed / always, doubled quotes, record end after every row), round-trip 1,000 seeded tables × 5 dialects, bare-CR semantics, decision 0005, 78 tests green.
 - 2026-12-02: M3 done locally; `parseTable`/`HeaderMode`/`Row`/`Table`, duplicate+empty header handling, decision 0004, 66 tests green.

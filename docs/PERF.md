@@ -15,8 +15,11 @@ resident page-cache pages), not the parser — see
 | Platform | Metric | Peak | Gate |
 |----------|--------|------|------|
 | macOS | `phys_footprint` (includes file-backed pages) | 206.5 MB | not enforced |
-| Linux | `VmHWM` (RSS, excludes file-backed pages) | _pending CI_ | must be < 32 MB |
+| Linux | `VmHWM` (RSS, excludes file-backed pages) | 23.5 MB | PASS (< 32 MB) |
 
 The Linux peak is the number that counts for the M5 budget. It is produced by
 `scripts/check.sh long` on the Linux CI runner, which enforces the 32 MB gate
-and fails the build if the parser's resident memory exceeds it.
+and fails the build if the parser's resident memory exceeds it. The 23.5 MB
+peak (1,417,837 rows, 199,999,990 bytes, 64 KB chunks) is the parser's own
+resident memory: the scalar buffer holds one line plus a lookahead scalar, and
+the row/field buffers hold one row, so it is flat regardless of file size.
