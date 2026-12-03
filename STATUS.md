@@ -2,7 +2,7 @@
 
 - **Current milestone:** M8 (Documentation and 0.1.0) — done. All milestones complete.
 - **Last done:** M8: README API guide (examples guarded by `READMEExampleTests`), `CHANGELOG.md`, and tag `v0.1.0` pushed with CI green (45bde5d).
-- **Next step:** none — swift-csv 0.1.0 is released. "Move to BITS-Freeware" is listed under Needs the Maintainer.
+- **Next step:** none — swift-csv 0.1.0 is released.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -16,10 +16,11 @@
 
 ## Needs the Maintainer
 
-- Move to BITS-Freeware (the repository is public and MIT-licensed; the move is a maintainer action).
+- Nothing. The repository moved to BITS-Freeware.
 
 ## Log
 
+- 2026-12-03: Point the CHANGELOG release link at BITS-Freeware/swift-csv; the move is done.
 - 2026-12-02: M8 done (4461835 + 45bde5d). README API guide (examples guarded by `READMEExampleTests`), `CHANGELOG.md`, tag `v0.1.0` pushed with CI green. 127 tests green. All milestones complete; "Move to BITS-Freeware" listed under Needs the Maintainer.
 - 2026-12-02: M8 in progress (4461835). README API guide with examples verified against the real API (11 guard tests), `CHANGELOG.md` for 0.1.0. 127 tests green. Tag `v0.1.0` next.
 - Older entries moved to `docs/LOG.md`.

@@ -39,4 +39,4 @@ First release.
 - Round trips: for 1,000 seeded random tables in every dialect,
   `read(write(table)) == table`.
 
-[0.1.0]: https://github.com/Zyniker13/Geist9/tree/v0.1.0
+[0.1.0]: https://github.com/BITS-Freeware/swift-csv/releases/tag/v0.1.0
