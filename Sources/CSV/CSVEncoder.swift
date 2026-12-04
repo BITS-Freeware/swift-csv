@@ -26,7 +26,7 @@ public struct CSVEncoder: Sendable {
         case iso8601WithFractionalSeconds
         /// A `DateFormatter` format string, e.g. `"yyyy-MM-dd"`.
         case formatted(String)
-        /// Seconds since the reference date (Unix time), as a whole number.
+        /// Unix time: whole seconds since 1970-01-01T00:00:00Z.
         case unixTimestamp
     }
 

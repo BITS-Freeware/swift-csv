@@ -119,7 +119,8 @@ final class CodableTests: XCTestCase {
         let csv = "when\n1000\n"
         let decoder = CSVDecoder(date: .unixTimestamp)
         let values = try decoder.decode(DateRow.self, from: csv)
-        XCTAssertEqual(values[0].when, Date(timeIntervalSinceReferenceDate: 1000))
+        // Unix time counts from 1970-01-01, not from the 2001 reference date.
+        XCTAssertEqual(values[0].when, Date(timeIntervalSince1970: 1000))
     }
 
     // MARK: - Decoder: errors
@@ -187,7 +188,7 @@ final class CodableTests: XCTestCase {
 
     func testEncodeDateUnixTimestamp() throws {
         let encoder = CSVEncoder(dialect: lf, date: .unixTimestamp)
-        let data = try encoder.encode([DateRow(when: Date(timeIntervalSinceReferenceDate: 1000))])
+        let data = try encoder.encode([DateRow(when: Date(timeIntervalSince1970: 1000))])
         XCTAssertEqual(String(decoding: data, as: UTF8.self), "when\n1000\n")
     }
 
