@@ -94,8 +94,9 @@ let table = try CSV.parseTable(text, header: .none)
 ```
 
 Duplicate or empty header names are an error in strict mode and a warning
-in lenient mode. A row whose field count differs from the header's is an
-error in strict mode and a warning in lenient mode.
+in lenient mode; there is no option to allow duplicates in strict mode. A
+row whose field count differs from the header's is an error in strict mode
+and a warning in lenient mode.
 
 Each `Row` looks up a field by index or by name:
 
@@ -224,9 +225,6 @@ such as `-5`, `+1.5` or `-1e5` are left alone; other signed text, `-inf`
 and `-nan` included, is prefixed. The data then differs from the input, so do not use
 it for files you read back with `CSVDecoder`.
 
-Duplicate header names always throw `duplicateHeaderName` in strict mode;
-there is no option to allow them.
-
 `Date` strategies: `.iso8601`, `.iso8601WithFractionalSeconds`,
 `.formatted(String)` (a `DateFormatter` format), and `.unixTimestamp`.
 
@@ -237,8 +235,12 @@ there is no option to allow them.
 `quoteInUnquotedField`, `unclosedQuote`, `textAfterClosingQuote`,
 `bareCarriageReturn`, `byteOrderMark`, `invalidUTF8`, `raggedRow`,
 `emptyHeaderName`, `duplicateHeaderName`, `invalidDialect`, `invalidField`,
-`missingColumn`, `notFlat`, `limitExceeded`, `notImplemented`. Warning kinds are the same
-set minus the strict-only ones.
+`missingColumn`, `notFlat`, `limitExceeded`, `notImplemented`. Warning
+kinds are the input problems lenient mode accepts: `quoteInUnquotedField`,
+`unclosedQuote`, `textAfterClosingQuote`, `bareCarriageReturn`,
+`byteOrderMark`, `raggedRow`, `emptyHeaderName`, `duplicateHeaderName`.
+The other error kinds (`invalidUTF8`, `limitExceeded` and the
+dialect and Codable kinds) are errors in both modes.
 
 ## Building and testing
 
