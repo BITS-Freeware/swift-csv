@@ -9,8 +9,15 @@ import Foundation
 /// chunk boundaries; the parser holds back the last decoded scalar as
 /// lookahead so it never commits a decision it can't yet verify.
 ///
-/// Memory stays flat on large input: only the scalars of the current field
-/// (plus one lookahead scalar) and the current row are held at a time.
+/// Memory is bounded by the longest row, not the whole input: the parser
+/// holds the scalars of the current row (about 12 bytes of state per scalar)
+/// plus at most one 64 KB slice of the chunk being fed. `Dialect.maxRowLength`
+/// caps that row, checked after every scalar, so untrusted input cannot
+/// exhaust memory with one huge or unclosed quoted field, whatever the chunk
+/// sizes; the parser then stops with a `limitExceeded` error.
+///
+/// The parser is a non-Sendable reference type: use one instance from one
+/// task at a time. `onRow` is called synchronously from `feed` and `finish`.
 ///
 /// Positions in errors and warnings match the batch reader: 1-based line,
 /// 1-based column in Unicode scalars, 0-based byte offset.
@@ -39,11 +46,20 @@ public final class CSVStreamParser {
     /// 0-based byte offset of `scalars[i]` in the input.
     var scalars: [Unicode.Scalar] = []
     var byteOffset: [Int] = []
+    /// The largest `scalars` has grown to (for tests of the memory bound).
+    var peakBufferedScalars = 0
+    /// `feed` decodes and parses its chunk this many bytes at a time, so a
+    /// large chunk does not become a large scalar buffer.
+    static let sliceSize = 65_536
     /// Bytes of the current chunk that have not yet been decoded (an
     /// incomplete multi-byte sequence at the end of the previous chunk).
-    private var pendingBytes: [UInt8] = []
-    /// 0-based byte offset of `pendingBytes[0]` in the input.
-    private var pendingStartByte = 0
+    var pendingBytes: [UInt8] = []
+    /// 0-based byte offset in the input of `pendingBytes[0]`, or of the
+    /// next byte to be fed when nothing is pending.
+    var pendingStartByte = 0
+    /// Byte offset of an ill-formed UTF-8 sequence found by `decode`. The
+    /// error is raised after the scalars before it have been parsed.
+    var utf8FailureByte: Int?
 
     // MARK: - Parser state (mirrors CSVParser)
 
@@ -109,9 +125,17 @@ public final class CSVStreamParser {
     /// single byte. Once `error` is set, further calls are ignored.
     public func feed(_ data: Data) {
         guard error == nil, !finished else { return }
-        decode(data)
-        step()
-        compact()
+        // Parse the chunk a slice at a time so the scalar buffer holds the
+        // current row plus at most one slice, whatever the chunk size.
+        var start = data.startIndex
+        repeat {
+            let end = data.index(start, offsetBy: Self.sliceSize, limitedBy: data.endIndex) ?? data.endIndex
+            decode(data[start..<end])
+            step()
+            if error == nil, let offset = utf8FailureByte { failUTF8(atByte: offset) }
+            compact()
+            start = end
+        } while start < data.endIndex && error == nil
     }
 
     /// Signal the end of the input. Flushes any pending field and reports
@@ -120,6 +144,11 @@ public final class CSVStreamParser {
     public func finish() {
         guard error == nil, !finished else { return }
         finished = true
+        if !pendingBytes.isEmpty {
+            // The input ended inside a multi-byte sequence.
+            failUTF8(atByte: pendingStartByte)
+            return
+        }
         step()
         if error == nil, sawContent { flushEOF() }
     }
@@ -157,76 +186,6 @@ public final class CSVStreamParser {
                 error = CSVError(kind: .unclosedQuote, line: p.line, column: p.column, byteOffset: p.byteOffset)
             }
         }
-    }
-
-    // MARK: - UTF-8 decoding
-
-    /// Decodes `data` (appended to any pending bytes) into the scalar
-    /// buffer, keeping an incomplete trailing multi-byte sequence pending.
-    private func decode(_ data: Data) {
-        var bytes = pendingBytes
-        let base = pendingStartByte
-        bytes.append(contentsOf: data)
-        pendingBytes = []
-        pendingStartByte = 0
-
-        var idx = 0
-        let count = bytes.count
-        while idx < count {
-            let lead = bytes[idx]
-            if lead < 0x80 {
-                // ASCII fast path: the byte is its own scalar and is always
-                // valid UTF-8, so skip the multi-byte length/decode machinery.
-                scalars.append(Unicode.Scalar(lead))
-                byteOffset.append(base + idx)
-                idx += 1
-                continue
-            }
-            let len = utf8Length(lead)
-            if idx + len > count {
-                // Incomplete sequence at the end: hold it back.
-                pendingBytes = Array(bytes[idx...])
-                pendingStartByte = base + idx
-                break
-            }
-            var value = UInt32(lead)
-            switch len {
-            case 1:
-                // A stray continuation byte (0x80-0xBF) or an overlong lead
-                // that utf8Length maps to length 1: decode it as itself, so
-                // the Unicode.Scalar check below rejects it as invalid UTF-8.
-                break
-            case 2:
-                value = UInt32(lead & 0x1F) << 6
-                value |= UInt32(bytes[idx + 1] & 0x3F)
-            case 3:
-                value = UInt32(lead & 0x0F) << 12
-                value |= UInt32(bytes[idx + 1] & 0x3F) << 6
-                value |= UInt32(bytes[idx + 2] & 0x3F)
-            default:
-                value = UInt32(lead & 0x07) << 18
-                value |= UInt32(bytes[idx + 1] & 0x3F) << 12
-                value |= UInt32(bytes[idx + 2] & 0x3F) << 6
-                value |= UInt32(bytes[idx + 3] & 0x3F)
-            }
-            if let s = Unicode.Scalar(value) {
-                scalars.append(s)
-                byteOffset.append(base + idx)
-            } else {
-                // Invalid UTF-8: report it and stop.
-                error = CSVError(kind: .invalidUTF8, line: line, column: column(at: scalars.count), byteOffset: base + idx)
-                return
-            }
-            idx += len
-        }
-    }
-
-    private func utf8Length(_ lead: UInt8) -> Int {
-        if lead < 0x80 { return 1 }
-        if lead & 0xE0 == 0xC0 { return 2 }
-        if lead & 0xF0 == 0xE0 { return 3 }
-        if lead & 0xF8 == 0xF0 { return 4 }
-        return 1
     }
 
     /// Keeps memory flat on large input: once the parse has advanced past a
@@ -280,7 +239,7 @@ public final class CSVStreamParser {
     }
 
     private var eofPosition: (line: Int, column: Int, byteOffset: Int) {
-        (line, scalars.count - lineStart + 1, byteOffset.last.map { $0 + 1 } ?? 0)
+        (line, scalars.count - lineStart + 1, pendingStartByte)
     }
 
     // MARK: - The resumable state machine
@@ -310,6 +269,7 @@ public final class CSVStreamParser {
             // Hold back the last buffered scalar as lookahead.
             if i + 1 < scalars.count || finished {
                 processScalar()
+                enforceRowLimit()
                 if error != nil { return }
             } else {
                 break

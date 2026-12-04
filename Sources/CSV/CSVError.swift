@@ -5,8 +5,8 @@ import Foundation
 /// Every error carries the position in the input where the problem was
 /// found: the 1-based line, the 1-based column (Unicode scalars), and the
 /// 0-based byte offset. `notImplemented` has no position.
-public struct CSVError: Error, CustomStringConvertible, Equatable {
-    public enum Kind: Equatable {
+public struct CSVError: Error, CustomStringConvertible, Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
         /// A quote character inside an unquoted field.
         case quoteInUnquotedField
         /// A quoted field that is never closed.
@@ -35,6 +35,8 @@ public struct CSVError: Error, CustomStringConvertible, Equatable {
         /// The row type is not flat: a nested struct, array, or other
         /// non-scalar type was encountered.
         case notFlat
+        /// A row is longer than `Dialect.maxRowLength` (streaming reader).
+        case limitExceeded
         /// A feature of the library is not implemented yet.
         case notImplemented
     }

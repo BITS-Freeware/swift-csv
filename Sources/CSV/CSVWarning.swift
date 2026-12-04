@@ -5,8 +5,8 @@ import Foundation
 /// Each warning carries the position in the input where the problem was
 /// found: the 1-based line, the 1-based column (Unicode scalars), and the
 /// 0-based byte offset.
-public struct CSVWarning: Equatable {
-    public enum Kind: Equatable {
+public struct CSVWarning: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
         /// A quote character inside an unquoted field (kept as content).
         case quoteInUnquotedField
         /// A quoted field that is never closed (kept as content to EOF).

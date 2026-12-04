@@ -26,9 +26,13 @@ struct CSVParser {
     private var rowLine = 1 // line number where the current row began
     private var rowLineStart = 0 // lineStart where the current row began
 
-    init(scalars: [Unicode.Scalar], byteOffset: [Int], dialect: Dialect) {
+    /// Length of the input in bytes: the byte offset of end of input.
+    let byteCount: Int
+
+    init(scalars: [Unicode.Scalar], byteOffset: [Int], byteCount: Int, dialect: Dialect) {
         self.scalars = scalars
         self.byteOffset = byteOffset
+        self.byteCount = byteCount
         self.dialect = dialect
         self.delimiter = dialect.delimiter
         self.quote = dialect.quote
@@ -64,7 +68,7 @@ struct CSVParser {
 
     /// The position at the end of the input (one past the last scalar).
     private var eofPosition: (line: Int, column: Int, byteOffset: Int) {
-        (line, n - lineStart + 1, byteOffset.last.map { $0 + 1 } ?? 0)
+        (line, n - lineStart + 1, byteCount)
     }
 
     // MARK: - Field end

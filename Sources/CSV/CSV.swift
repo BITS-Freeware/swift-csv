@@ -3,8 +3,9 @@ import Foundation
 /// The `CSV` library entry point.
 public enum CSV {
     /// The result of a parse: the rows plus the warnings a lenient reader
-    /// recorded. In strict mode `warnings` is always empty.
-    public struct ParseResult {
+    /// recorded. In strict mode `warnings` holds at most the byte order mark
+    /// warning that `BOMHandling.stripWithWarning` asks for.
+    public struct ParseResult: Sendable {
         /// The parsed rows, including the header row.
         public let rows: [[String]]
         /// Warnings recorded by the lenient reader (empty in strict mode).
@@ -60,7 +61,7 @@ public enum CSV {
             throw CSVError(kind: .invalidDialect, message: message)
         }
         let (scalars, byteOffset) = decodeScalars(bytes)
-        var parser = CSVParser(scalars: scalars, byteOffset: byteOffset, dialect: dialect)
+        var parser = CSVParser(scalars: scalars, byteOffset: byteOffset, byteCount: bytes.count, dialect: dialect)
         let (rows, warnings) = try parser.parseRowsAndWarnings()
         return ParseResult(rows: rows, warnings: warnings)
     }
@@ -99,26 +100,52 @@ public enum CSV {
         return (scalars, offsets)
     }
 
-    /// Returns true when `bytes` is a well-formed UTF-8 sequence.
+    /// Returns true when `bytes` is well-formed UTF-8 (RFC 3629): no
+    /// overlong forms, no surrogates, nothing above U+10FFFF, no truncated
+    /// sequence at the end.
     static func isValidUTF8(_ bytes: [UInt8]) -> Bool {
         var i = 0
-        let n = bytes.count
-        while i < n {
-            let b = bytes[i]
-            let len: Int
-            switch b {
-            case 0x00...0x7F: len = 1
-            case 0xC2...0xDF: len = 2
-            case 0xE0...0xEF: len = 3
-            case 0xF0...0xF4: len = 4
-            default: return false
-            }
-            guard i + len <= n else { return false }
-            for j in 1..<len where bytes[i + j] & 0xC0 != 0x80 {
-                return false
-            }
+        while i < bytes.count {
+            guard case .valid(let len) = checkUTF8(bytes, at: i) else { return false }
             i += len
         }
         return true
+    }
+
+    /// The outcome of checking the UTF-8 sequence that starts at one byte.
+    enum UTF8Check: Equatable {
+        /// A well-formed sequence of this many bytes.
+        case valid(Int)
+        /// A well-formed prefix that runs past the end of the bytes.
+        case incomplete
+        /// Ill-formed.
+        case invalid
+    }
+
+    /// Checks the sequence starting at `bytes[i]` against the well-formed
+    /// byte ranges of the Unicode standard (Table 3-7).
+    static func checkUTF8(_ bytes: [UInt8], at i: Int) -> UTF8Check {
+        let lead = bytes[i]
+        let len: Int
+        var lo: UInt8 = 0x80
+        var hi: UInt8 = 0xBF
+        switch lead {
+        case 0x00...0x7F: return .valid(1)
+        case 0xC2...0xDF: len = 2
+        case 0xE0: len = 3; lo = 0xA0
+        case 0xE1...0xEC, 0xEE...0xEF: len = 3
+        case 0xED: len = 3; hi = 0x9F
+        case 0xF0: len = 4; lo = 0x90
+        case 0xF1...0xF3: len = 4
+        case 0xF4: len = 4; hi = 0x8F
+        default: return .invalid
+        }
+        for j in 1..<len {
+            guard i + j < bytes.count else { return .incomplete }
+            let b = bytes[i + j]
+            let (l, h): (UInt8, UInt8) = j == 1 ? (lo, hi) : (0x80, 0xBF)
+            guard b >= l, b <= h else { return .invalid }
+        }
+        return .valid(len)
     }
 }

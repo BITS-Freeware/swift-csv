@@ -10,9 +10,9 @@ import Foundation
 ///
 /// Nested types (a struct or array inside the row type) are rejected with a
 /// clear error, because CSV has no nesting.
-public struct CSVDecoder {
+public struct CSVDecoder: Sendable {
     /// How `Bool` values are spelled in the CSV.
-    public struct BoolStrategy: Equatable {
+    public struct BoolStrategy: Equatable, Sendable {
         /// The text of a true field. Defaults to `"true"`.
         public var trueString: String
         /// The text of a false field. Defaults to `"false"`.
@@ -24,14 +24,14 @@ public struct CSVDecoder {
     }
 
     /// How `Date` values are spelled in the CSV.
-    public enum DateStrategy: Equatable {
+    public enum DateStrategy: Equatable, Sendable {
         /// ISO 8601, e.g. `2026-12-02T17:30:00Z`.
         case iso8601
         /// ISO 8601 with fractional seconds, e.g. `2026-12-02T17:30:00.123Z`.
         case iso8601WithFractionalSeconds
         /// A `DateFormatter` format string, e.g. `"yyyy-MM-dd"`.
         case formatted(String)
-        /// Seconds since the reference date (Unix time), as a whole number.
+        /// Unix time: whole seconds since 1970-01-01T00:00:00Z.
         case unixTimestamp
     }
 
@@ -54,7 +54,12 @@ public struct CSVDecoder {
 
     /// Decodes every data row of `data` (UTF-8) into values of `T`.
     public func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> [T] {
-        try decode(type, from: String(decoding: data, as: UTF8.self))
+        // Strict, like `CSV.parse(Data)`: invalid UTF-8 is an error, not
+        // silently replaced with U+FFFD.
+        guard CSV.isValidUTF8(Array(data)) else {
+            throw CSVError(kind: .invalidUTF8)
+        }
+        return try decode(type, from: String(decoding: data, as: UTF8.self))
     }
 
     /// Decodes every data row of `text` into values of `T`.
