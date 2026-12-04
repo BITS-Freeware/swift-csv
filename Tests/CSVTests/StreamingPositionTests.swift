@@ -5,7 +5,7 @@ import XCTest
 /// Errors and warnings from the streaming reader carry the same positions
 /// as the batch reader's, whatever the chunk size.
 final class StreamingPositionTests: XCTestCase {
-    private func stream(_ bytes: [UInt8], _ dialect: Dialect, chunk: Int) -> CSVStreamParser {
+    func stream(_ bytes: [UInt8], _ dialect: Dialect, chunk: Int) -> CSVStreamParser {
         let parser = CSVStreamParser(dialect: dialect) { _ in }
         var k = 0
         while k < bytes.count {
@@ -38,6 +38,21 @@ final class StreamingPositionTests: XCTestCase {
         XCTAssertFalse(batch.isEmpty)
         for chunk in 1...bytes.count {
             XCTAssertEqual(stream(bytes, lenient, chunk: chunk).warnings, batch, "chunk \(chunk)")
+        }
+    }
+}
+
+extension StreamingPositionTests {
+    /// An error at end of input points just past the last byte, even when
+    /// the last character takes several bytes.
+    func testEndOfInputOffsetCountsEveryByteOfTheLastCharacter() {
+        let text = "a\n\"\u{E9}\u{1F600}"
+        let bytes = Array(text.utf8)
+        XCTAssertThrowsError(try CSV.parse(text)) { e in
+            XCTAssertEqual((e as? CSVError)?.byteOffset, bytes.count)
+        }
+        for chunk in 1...bytes.count {
+            XCTAssertEqual(stream(bytes, Dialect(), chunk: chunk).error?.byteOffset, bytes.count, "chunk \(chunk)")
         }
     }
 }

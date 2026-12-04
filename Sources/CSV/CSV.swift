@@ -60,7 +60,7 @@ public enum CSV {
             throw CSVError(kind: .invalidDialect, message: message)
         }
         let (scalars, byteOffset) = decodeScalars(bytes)
-        var parser = CSVParser(scalars: scalars, byteOffset: byteOffset, dialect: dialect)
+        var parser = CSVParser(scalars: scalars, byteOffset: byteOffset, byteCount: bytes.count, dialect: dialect)
         let (rows, warnings) = try parser.parseRowsAndWarnings()
         return ParseResult(rows: rows, warnings: warnings)
     }

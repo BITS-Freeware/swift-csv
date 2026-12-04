@@ -228,7 +228,7 @@ public final class CSVStreamParser {
     }
 
     private var eofPosition: (line: Int, column: Int, byteOffset: Int) {
-        (line, scalars.count - lineStart + 1, byteOffset.last.map { $0 + 1 } ?? 0)
+        (line, scalars.count - lineStart + 1, pendingStartByte)
     }
 
     // MARK: - The resumable state machine
