@@ -43,7 +43,8 @@ do {
 ### Warnings (lenient mode)
 
 `parseWithWarnings` returns the rows together with the warnings a lenient
-reader recorded. In strict mode `warnings` is always empty.
+reader recorded. In strict mode `warnings` holds at most the byte order mark
+warning that `.stripWithWarning` asks for.
 
 ```swift
 let result = try CSV.parseWithWarnings(text, dialect: Dialect(lenient: true))

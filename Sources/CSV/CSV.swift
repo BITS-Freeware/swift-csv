@@ -3,7 +3,8 @@ import Foundation
 /// The `CSV` library entry point.
 public enum CSV {
     /// The result of a parse: the rows plus the warnings a lenient reader
-    /// recorded. In strict mode `warnings` is always empty.
+    /// recorded. In strict mode `warnings` holds at most the byte order mark
+    /// warning that `BOMHandling.stripWithWarning` asks for.
     public struct ParseResult: Sendable {
         /// The parsed rows, including the header row.
         public let rows: [[String]]

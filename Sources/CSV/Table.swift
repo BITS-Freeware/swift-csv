@@ -39,7 +39,8 @@ extension CSV {
     }
 
     /// A parsed table: the header names, the data rows, and the warnings a
-    /// lenient reader recorded. In strict mode `warnings` is always empty.
+    /// lenient reader recorded. In strict mode `warnings` holds at most the
+    /// byte order mark warning that `BOMHandling.stripWithWarning` asks for.
     public struct Table: Sendable {
         /// The header names, in column order. Empty when the table has no header.
         public let header: [String]
