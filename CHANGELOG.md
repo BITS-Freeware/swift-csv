@@ -38,6 +38,29 @@ adheres to [Semantic Versioning](https://semver.org/).
   the read early; it was dropped before.
 - README: streaming memory is bounded by the longest row, not constant;
   Swift 5.10 or later is required.
+- Both readers and `CSVDecoder` reject all ill-formed UTF-8 (overlong
+  forms, surrogates, values above U+10FFFF, bad or stray continuation
+  bytes, a sequence cut off at the end). The streaming reader used to
+  decode some of these as Latin-1 text and drop a truncated sequence; the
+  batch reader dropped surrogates (behavior change: such input now throws).
+- Streaming error and warning byte offsets were relative to the current
+  chunk; they are now absolute and match the batch reader at every chunk
+  size. An error at end of input is reported at the input's byte length,
+  not inside its last multi-byte character.
+- `CSVDecoder` no longer traps on hostile values: an out-of-range `Int8`
+  through `UInt32` field throws `invalidField`, a field missing from a
+  short lenient row decodes as `nil` (or throws `raggedRow` when
+  required), and a `Decimal` field must be a whole decimal literal
+  (`12abc` used to decode as 12).
+- `CSVEncoder` throws `invalidField` for a date that `.unixTimestamp`
+  cannot write (non-finite or out of `Int64` range) instead of trapping.
+- `.unixTimestamp` now counts seconds from 1970-01-01, as its name and
+  docs say; it used the 2001 reference date (behavior change: values
+  written or read with it shift by 978,307,200 seconds).
+- A dialect whose delimiter or quote is U+FEFF is rejected as invalid,
+  since its output would be read back as a byte order mark.
+- Docs: strict mode can still record the byte order mark warning that
+  `.stripWithWarning` asks for.
 
 ## [0.1.0] - 2026-12-02
 

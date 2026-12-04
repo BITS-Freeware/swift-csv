@@ -21,6 +21,7 @@
 
 ## Log
 
+- 2026-12-04: Audit verification: strict UTF-8 in every reader, absolute streaming byte offsets, decoder no longer traps on out-of-range integers or short lenient rows, strict `Decimal`, Unix-epoch `.unixTimestamp`, U+FEFF dialects rejected; seeded property, differential and fuzz tests. 166 tests green.
 - 2026-12-04: Audit fixes: streaming row limit, writer quotes BOM and trim edge cases, strict UTF-8 in the decoder, opt-in formula sanitiser, throwing `onRow`, `Sendable`, 5.10 CI job. 145 tests green.
 - 2026-12-03: Point the CHANGELOG release link at BITS-Freeware/swift-csv; the move is done.
 - 2026-12-02: M8 done (4461835 + 45bde5d). README API guide (examples guarded by `READMEExampleTests`), `CHANGELOG.md`, tag `v0.1.0` pushed with CI green. 127 tests green. All milestones complete; "Move to BITS-Freeware" listed under Needs the Maintainer.
