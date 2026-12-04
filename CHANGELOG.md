@@ -10,7 +10,9 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 - `Dialect.maxRowLength` (default 4,194,304 scalars; `nil` for none): the
   streaming reader stops with the new `CSVError.Kind.limitExceeded` instead
-  of buffering an unbounded row. Adding an error kind can affect callers
+  of buffering an unbounded row. The limit is checked after every scalar
+  (the record end does not count), so the result does not depend on chunk
+  sizes, and `feed` parses a large chunk 64 KB at a time. Adding an error kind can affect callers
   that switch over `CSVError.Kind` without a `default`.
 - `CSVEncoder(sanitizeFormulas:)`, off by default, defuses spreadsheet
   formula injection; the risk is documented in the README.

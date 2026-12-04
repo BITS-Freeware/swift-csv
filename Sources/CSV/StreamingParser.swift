@@ -11,9 +11,10 @@ import Foundation
 ///
 /// Memory is bounded by the longest row, not the whole input: the parser
 /// holds the scalars of the current row (about 12 bytes of state per scalar)
-/// plus one lookahead scalar. `Dialect.maxRowLength` caps that row, so
-/// untrusted input cannot exhaust memory with one huge or unclosed quoted
-/// field; the parser then stops with a `limitExceeded` error.
+/// plus at most one 64 KB slice of the chunk being fed. `Dialect.maxRowLength`
+/// caps that row, checked after every scalar, so untrusted input cannot
+/// exhaust memory with one huge or unclosed quoted field, whatever the chunk
+/// sizes; the parser then stops with a `limitExceeded` error.
 ///
 /// The parser is a non-Sendable reference type: use one instance from one
 /// task at a time. `onRow` is called synchronously from `feed` and `finish`.
@@ -45,6 +46,11 @@ public final class CSVStreamParser {
     /// 0-based byte offset of `scalars[i]` in the input.
     var scalars: [Unicode.Scalar] = []
     var byteOffset: [Int] = []
+    /// The largest `scalars` has grown to (for tests of the memory bound).
+    var peakBufferedScalars = 0
+    /// `feed` decodes and parses its chunk this many bytes at a time, so a
+    /// large chunk does not become a large scalar buffer.
+    static let sliceSize = 65_536
     /// Bytes of the current chunk that have not yet been decoded (an
     /// incomplete multi-byte sequence at the end of the previous chunk).
     var pendingBytes: [UInt8] = []
@@ -119,11 +125,17 @@ public final class CSVStreamParser {
     /// single byte. Once `error` is set, further calls are ignored.
     public func feed(_ data: Data) {
         guard error == nil, !finished else { return }
-        decode(data)
-        step()
-        if error == nil, let offset = utf8FailureByte { failUTF8(atByte: offset) }
-        enforceRowLimit()
-        compact()
+        // Parse the chunk a slice at a time so the scalar buffer holds the
+        // current row plus at most one slice, whatever the chunk size.
+        var start = data.startIndex
+        repeat {
+            let end = data.index(start, offsetBy: Self.sliceSize, limitedBy: data.endIndex) ?? data.endIndex
+            decode(data[start..<end])
+            step()
+            if error == nil, let offset = utf8FailureByte { failUTF8(atByte: offset) }
+            compact()
+            start = end
+        } while start < data.endIndex && error == nil
     }
 
     /// Signal the end of the input. Flushes any pending field and reports
@@ -138,7 +150,6 @@ public final class CSVStreamParser {
             return
         }
         step()
-        enforceRowLimit()
         if error == nil, sawContent { flushEOF() }
     }
 
@@ -258,6 +269,7 @@ public final class CSVStreamParser {
             // Hold back the last buffered scalar as lookahead.
             if i + 1 < scalars.count || finished {
                 processScalar()
+                enforceRowLimit()
                 if error != nil { return }
             } else {
                 break

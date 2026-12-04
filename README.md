@@ -131,9 +131,12 @@ when the dialect trims, a field with leading or trailing space or tab.
 For large files, `CSVStreamParser` reads in chunks and calls `onRow` once
 per completed row. Memory is bounded by the longest row, not the size of
 the source: the parser holds the current row (about 12 bytes of state per
-Unicode scalar). `Dialect.maxRowLength` (default 4,194,304 scalars, `nil`
-for no limit) stops the read with a `limitExceeded` error, so a hostile
-file with one huge or never-closed quoted field cannot exhaust memory.
+Unicode scalar) plus at most 64 KB of the chunk being fed, however large
+that chunk is. `Dialect.maxRowLength` (default 4,194,304 scalars, `nil`
+for no limit) stops the read with a `limitExceeded` error as soon as a
+row (its record end not counted) passes it, whatever the chunk sizes, so
+a hostile file with one huge or never-closed quoted field cannot exhaust
+memory.
 The `onRow` callback of the convenience readers may throw to stop early. A quoted field or a multi-byte
 character split across chunk boundaries is handled correctly.
 

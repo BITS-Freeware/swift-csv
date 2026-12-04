@@ -17,6 +17,7 @@ extension CSVStreamParser {
 
         var idx = 0
         let count = bytes.count
+        defer { peakBufferedScalars = max(peakBufferedScalars, scalars.count) }
         while idx < count {
             let lead = bytes[idx]
             if lead < 0x80 {

@@ -44,6 +44,72 @@ final class HostileInputTests: XCTestCase {
         XCTAssertEqual(parser.error?.kind, .limitExceeded)
     }
 
+    func testRowLimitTripsOnARowCompletedInsideOneChunk() {
+        var dialect = Dialect()
+        dialect.maxRowLength = 10
+        var rows: [[String]] = []
+        let parser = CSVStreamParser(dialect: dialect) { rows.append($0) }
+        parser.feed(Data((String(repeating: "x", count: 100) + "\r\nb\r\n").utf8))
+        parser.finish()
+        XCTAssertEqual(parser.error?.kind, .limitExceeded)
+        XCTAssertEqual(parser.error?.line, 1)
+        XCTAssertEqual(parser.error?.column, 1)
+        XCTAssertEqual(rows, [])
+    }
+
+    func testRowLimitDoesNotDependOnChunkSize() {
+        let inputs = [
+            "abc\r\nd\r\n", "abcd\r\ne\r\n", "a,b\r\n\"cd\"\r\n", "ab\r\n\"x\r\nyz\"\r\n",
+            "abc\nabcd\n", "\u{FEFF}abc\r\n", "abc",
+        ]
+        for text in inputs {
+            for limit in 1...6 {
+                var dialect = Dialect(bom: .strip)
+                dialect.maxRowLength = limit
+                let bytes = Array(text.utf8)
+                let whole = Drive.stream(bytes, dialect) { _ in bytes.count }
+                for size in 1...4 {
+                    let split = Drive.stream(bytes, dialect) { _ in size }
+                    XCTAssertEqual(split.error, whole.error, "\(text) limit \(limit) size \(size)")
+                    XCTAssertEqual(split.rows, whole.rows, "\(text) limit \(limit) size \(size)")
+                }
+            }
+        }
+    }
+
+    func testRowLimitCountsTheRowNotItsRecordEnd() {
+        var dialect = Dialect()
+        dialect.maxRowLength = 3
+        let bytes = Array("abc\r\nd\r\n".utf8)
+        for size in [1, 2, bytes.count] {
+            let r = Drive.stream(bytes, dialect) { _ in size }
+            XCTAssertNil(r.error, "size \(size)")
+            XCTAssertEqual(r.rows, [["abc"], ["d"]])
+        }
+    }
+
+    func testOneLargeChunkIsDecodedInSlices() {
+        let parser = CSVStreamParser(dialect: Dialect()) { _ in }
+        let text = String(repeating: "abc,def\r\n", count: 100_000)
+        parser.feed(Data(text.utf8))
+        parser.finish()
+        XCTAssertNil(parser.error)
+        XCTAssertLessThanOrEqual(parser.peakBufferedScalars, CSVStreamParser.sliceSize + 16)
+    }
+
+    func testSliceBoundaryInsideAMultiByteScalarMatchesBatch() {
+        // 65,535 ASCII bytes put the next two-byte scalar across the slice edge.
+        let text = String(repeating: "a", count: CSVStreamParser.sliceSize - 1) + "\u{E9},\"x\u{E9}\r\ny\"\r\n"
+        let bytes = Array(text.utf8)
+        var dialect = Dialect()
+        dialect.maxRowLength = nil
+        XCTAssertNil(Drive.mismatch(bytes, dialect) { _ in bytes.count })
+        let bad = Array(String(repeating: "a", count: CSVStreamParser.sliceSize - 1).utf8) + [0xC3, 0x28]
+        let r = Drive.stream(bad, dialect) { _ in bad.count }
+        XCTAssertEqual(r.error?.kind, .invalidUTF8)
+        XCTAssertEqual(r.error?.byteOffset, CSVStreamParser.sliceSize - 1)
+    }
+
     func testInvalidRowLimitIsAnInvalidDialect() {
         var dialect = Dialect()
         dialect.maxRowLength = 0
