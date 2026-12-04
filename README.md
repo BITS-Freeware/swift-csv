@@ -219,8 +219,9 @@ exactly what you encoded. Turn on the opt-in sanitiser for such exports:
 let encoder = CSVEncoder(sanitizeFormulas: true)
 ```
 
-It prefixes risky text fields with an apostrophe (plain numbers such as
-`-5` are left alone). The data then differs from the input, so do not use
+It prefixes risky text fields with an apostrophe. Plain decimal numbers
+such as `-5`, `+1.5` or `-1e5` are left alone; other signed text, `-inf`
+and `-nan` included, is prefixed. The data then differs from the input, so do not use
 it for files you read back with `CSVDecoder`.
 
 Duplicate header names always throw `duplicateHeaderName` in strict mode;

@@ -15,7 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/).
   sizes, and `feed` parses a large chunk 64 KB at a time. Adding an error kind can affect callers
   that switch over `CSVError.Kind` without a `default`.
 - `CSVEncoder(sanitizeFormulas:)`, off by default, defuses spreadsheet
-  formula injection; the risk is documented in the README.
+  formula injection; the risk is documented in the README. Only plain
+  decimal numbers are exempt (`-inf`, `-nan` and hex floats are prefixed).
 - `Sendable` conformance for `Dialect`, `CSVError`, `CSVWarning`, `Row`,
   `CSV.Table`, `CSV.ParseResult`, `CSVDecoder` and `CSVEncoder` and their
   nested option types.

@@ -62,12 +62,35 @@ public struct CSVEncoder: Sendable {
         self.sanitizeFormulas = sanitizeFormulas
     }
 
-    /// Prefixes a field that a spreadsheet would run as a formula.
+    /// Prefixes a field that a spreadsheet would run as a formula. Plain
+    /// decimal numbers (`-5`, `+1.5`, `-1e5`) are left alone; `Double`'s
+    /// other spellings (`-inf`, `-nan`, `-0x1p3`) are not plain numbers.
     static func sanitized(_ field: String) -> String {
         guard let first = field.unicodeScalars.first else { return field }
         guard "=+-@\t\r".unicodeScalars.contains(first) else { return field }
-        if Double(field) != nil { return field }
+        if isPlainNumber(field) { return field }
         return "'" + field
+    }
+
+    /// `[+-]? (digits [. digits?] | . digits) ([eE] [+-]? digits)?`
+    static func isPlainNumber(_ field: String) -> Bool {
+        let b = Array(field.utf8)
+        var k = 0
+        func digits() -> Int {
+            let s = k
+            while k < b.count, (0x30...0x39).contains(b[k]) { k += 1 }
+            return k - s
+        }
+        if k < b.count, b[k] == 0x2B || b[k] == 0x2D { k += 1 }
+        var mantissa = digits()
+        if k < b.count, b[k] == 0x2E { k += 1; mantissa += digits() }
+        guard mantissa > 0 else { return false }
+        if k < b.count, b[k] == 0x65 || b[k] == 0x45 {
+            k += 1
+            if k < b.count, b[k] == 0x2B || b[k] == 0x2D { k += 1 }
+            guard digits() > 0 else { return false }
+        }
+        return k == b.count
     }
 
     /// Encodes `values` into CSV bytes (UTF-8).

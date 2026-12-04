@@ -192,6 +192,18 @@ final class HostileInputTests: XCTestCase {
         }
     }
 
+    func testSanitizerPrefixesSignedWordsThatDoubleParses() throws {
+        let enc = CSVEncoder(sanitizeFormulas: true)
+        for bad in ["-inf", "+inf", "-nan", "+infinity", "-INF", "-0x1p3", "+nan(0x1)", "-1e", "-.", "+"] {
+            let out = String(decoding: try enc.encode([Cell(text: bad)]), as: UTF8.self)
+            XCTAssertEqual(out, "text\r\n'\(bad)\r\n", bad)
+        }
+        for ok in ["-0", "+12", "-1.25", "-.5", "+5.", "-1e5", "+2.5E-3"] {
+            let out = String(decoding: try enc.encode([Cell(text: ok)]), as: UTF8.self)
+            XCTAssertEqual(out, "text\r\n\(ok)\r\n", ok)
+        }
+    }
+
     // MARK: - Non-finite doubles
 
     private struct Num: Codable, Equatable { let x: Double }
