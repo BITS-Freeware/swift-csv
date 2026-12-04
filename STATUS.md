@@ -18,6 +18,7 @@
 
 - Audit follow-ups needing a decision (breaking, so not done): an option to allow duplicate header names; array and nested support in `CSVDecoder`; Swift 6 language mode; whether `CSVStreamParser` should become `Sendable` (it is a mutable class).
 - Check that the default `Dialect.maxRowLength` (4,194,304 scalars) suits real uses.
+- `.unixTimestamp` now uses the 1970 epoch (it used the 2001 reference date): a behavior change for stored data; call it out in the next release notes.
 
 ## Log
 
