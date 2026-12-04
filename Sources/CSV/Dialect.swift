@@ -65,7 +65,8 @@ public struct Dialect: Equatable, Sendable {
 
 extension Dialect {
     /// Validates the dialect. The delimiter and quote must each be a single
-    /// scalar that is not a line break (LF or CR) and not the other.
+    /// scalar that is not a line break (LF or CR), not U+FEFF, and not the
+    /// other.
     /// Returns an error message, or `nil` when the dialect is valid.
     func validate() -> String? {
         if isLineBreak(delimiter) {
@@ -76,6 +77,10 @@ extension Dialect {
         }
         if delimiter == quote {
             return "delimiter and quote must differ"
+        }
+        if delimiter == "\u{FEFF}" || quote == "\u{FEFF}" {
+            // Output starting with it would be read as a byte order mark.
+            return "delimiter and quote must not be U+FEFF"
         }
         if let m = maxRowLength, m < 1 {
             return "maxRowLength must be at least 1"

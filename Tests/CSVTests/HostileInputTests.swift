@@ -197,3 +197,16 @@ final class HostileInputTests: XCTestCase {
         needsSendable(CSVEncoder.self)
     }
 }
+
+extension HostileInputTests {
+    /// A U+FEFF delimiter or quote at the start of the output would be
+    /// read back as a byte order mark, so such a dialect is invalid.
+    func testByteOrderMarkCannotBeTheDelimiterOrQuote() {
+        for d in [Dialect(delimiter: "\u{FEFF}"), Dialect(quote: "\u{FEFF}")] {
+            XCTAssertThrowsError(try CSV.parse("a", dialect: d)) { e in
+                XCTAssertEqual((e as? CSVError)?.kind, .invalidDialect)
+            }
+            XCTAssertEqual(CSVStreamParser(dialect: d) { _ in }.error?.kind, .invalidDialect)
+        }
+    }
+}
