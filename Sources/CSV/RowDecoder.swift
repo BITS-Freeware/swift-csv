@@ -49,7 +49,8 @@ struct RowKeyedContainer<Key: CodingKey>: KeyedDecodingContainerProtocol {
     }
 
     func decodeNil(forKey key: Key) throws -> Bool {
-        guard let idx = columnIndex(for: key) else { return true }
+        // A missing column, or a field missing from a short (lenient) row.
+        guard let idx = columnIndex(for: key), idx < fields.count else { return true }
         return fields[idx].isEmpty
     }
 
@@ -63,6 +64,10 @@ struct RowKeyedContainer<Key: CodingKey>: KeyedDecodingContainerProtocol {
     func rawField(for key: Key) throws -> String {
         guard let idx = columnIndex(for: key) else {
             throw CSVError(kind: .missingColumn, line: line, message: "row \(line): no column named \(key.stringValue)")
+        }
+        guard idx < fields.count else {
+            // Only a lenient reader lets a short row through.
+            throw CSVError(kind: .raggedRow, line: line, message: "row \(line): no field for column \(key.stringValue)")
         }
         return fields[idx]
     }
@@ -92,44 +97,25 @@ struct RowKeyedContainer<Key: CodingKey>: KeyedDecodingContainerProtocol {
         Float(try decode(Double.self, forKey: key))
     }
 
-    func decode(_ type: Int.Type, forKey key: Key) throws -> Int {
-        let raw = try rawField(for: key)
-        guard let v = Int(raw) else {
-            throw CSVError(kind: .invalidField, line: line, message: "row \(line): \(key.stringValue) is not an Int (got \(raw))")
-        }
-        return v
-    }
+    func decode(_ type: Int.Type, forKey key: Key) throws -> Int { try integer(key) }
+    func decode(_ type: Int8.Type, forKey key: Key) throws -> Int8 { try integer(key) }
+    func decode(_ type: Int16.Type, forKey key: Key) throws -> Int16 { try integer(key) }
+    func decode(_ type: Int32.Type, forKey key: Key) throws -> Int32 { try integer(key) }
+    func decode(_ type: Int64.Type, forKey key: Key) throws -> Int64 { try integer(key) }
+    func decode(_ type: UInt.Type, forKey key: Key) throws -> UInt { try integer(key) }
+    func decode(_ type: UInt8.Type, forKey key: Key) throws -> UInt8 { try integer(key) }
+    func decode(_ type: UInt16.Type, forKey key: Key) throws -> UInt16 { try integer(key) }
+    func decode(_ type: UInt32.Type, forKey key: Key) throws -> UInt32 { try integer(key) }
+    func decode(_ type: UInt64.Type, forKey key: Key) throws -> UInt64 { try integer(key) }
 
-    func decode(_ type: Int8.Type, forKey key: Key) throws -> Int8 {
-        Int8(try decode(Int.self, forKey: key))
-    }
-    func decode(_ type: Int16.Type, forKey key: Key) throws -> Int16 {
-        Int16(try decode(Int.self, forKey: key))
-    }
-    func decode(_ type: Int32.Type, forKey key: Key) throws -> Int32 {
-        Int32(try decode(Int.self, forKey: key))
-    }
-    func decode(_ type: Int64.Type, forKey key: Key) throws -> Int64 {
-        Int64(try decode(Int.self, forKey: key))
-    }
-    func decode(_ type: UInt.Type, forKey key: Key) throws -> UInt {
+    /// Parses the field as `T`, so a value outside `T`'s range is an
+    /// `invalidField` error rather than a trapping conversion.
+    private func integer<T: FixedWidthInteger>(_ key: Key) throws -> T {
         let raw = try rawField(for: key)
-        guard let v = UInt(raw) else {
-            throw CSVError(kind: .invalidField, line: line, message: "row \(line): \(key.stringValue) is not a UInt (got \(raw))")
+        guard let v = T(raw) else {
+            throw CSVError(kind: .invalidField, line: line, message: "row \(line): \(key.stringValue) is not a valid \(T.self) (got \(raw))")
         }
         return v
-    }
-    func decode(_ type: UInt8.Type, forKey key: Key) throws -> UInt8 {
-        UInt8(try decode(UInt.self, forKey: key))
-    }
-    func decode(_ type: UInt16.Type, forKey key: Key) throws -> UInt16 {
-        UInt16(try decode(UInt.self, forKey: key))
-    }
-    func decode(_ type: UInt32.Type, forKey key: Key) throws -> UInt32 {
-        UInt32(try decode(UInt.self, forKey: key))
-    }
-    func decode(_ type: UInt64.Type, forKey key: Key) throws -> UInt64 {
-        UInt64(try decode(UInt.self, forKey: key))
     }
 
     func decode<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T {
@@ -137,7 +123,10 @@ struct RowKeyedContainer<Key: CodingKey>: KeyedDecodingContainerProtocol {
         // Anything else (a nested struct, an array, ...) is not flat.
         if T.self == Decimal.self {
             let raw = try rawField(for: key)
-            guard let v = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")) else {
+            // `Decimal(string:)` accepts a valid prefix ("12abc" -> 12), so
+            // check the whole field first.
+            guard RowKeyedContainer.isDecimalLiteral(raw),
+                  let v = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")) else {
                 throw CSVError(kind: .invalidField, line: line, message: "row \(line): \(key.stringValue) is not a Decimal (got \(raw))")
             }
             return v as! T
@@ -150,6 +139,30 @@ struct RowKeyedContainer<Key: CodingKey>: KeyedDecodingContainerProtocol {
             return v as! T
         }
         throw CSVError(kind: .notFlat, line: line, message: "row \(line): \(key.stringValue) is not a flat type (nested types are not supported)")
+    }
+
+    /// Whether `s` is a plain decimal literal: optional sign, ASCII digits
+    /// with an optional point, optional exponent.
+    static func isDecimalLiteral(_ s: String) -> Bool {
+        var it = Array(s.utf8)[...]
+        func digits() -> Int {
+            var n = 0
+            while let c = it.first, c >= 0x30, c <= 0x39 { it.removeFirst(); n += 1 }
+            return n
+        }
+        if let c = it.first, c == 0x2B || c == 0x2D { it.removeFirst() }
+        var mantissa = digits()
+        if it.first == 0x2E {
+            it.removeFirst()
+            mantissa += digits()
+        }
+        guard mantissa > 0 else { return false }
+        if let c = it.first, c == 0x65 || c == 0x45 {
+            it.removeFirst()
+            if let c = it.first, c == 0x2B || c == 0x2D { it.removeFirst() }
+            guard digits() > 0 else { return false }
+        }
+        return it.isEmpty
     }
 
     /// Decodes a `Date` field using the configured strategy.

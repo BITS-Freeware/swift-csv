@@ -155,14 +155,14 @@ struct RowKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainerProtocol
         } else if T.self == Decimal.self {
             encoder.fields[name] = String(describing: value as! Decimal)
         } else if T.self == Date.self {
-            encoder.fields[name] = encodeDate(value as! Date)
+            encoder.fields[name] = try encodeDate(value as! Date, name)
         } else {
             throw CSVError(kind: .notFlat, message: "\(name) is not a flat type (nested types are not supported)")
         }
     }
 
     /// Formats a `Date` using the configured strategy.
-    func encodeDate(_ date: Date) -> String {
+    func encodeDate(_ date: Date, _ name: String) throws -> String {
         switch encoder.date {
         case .iso8601:
             return ISO8601DateFormatter().string(from: date)
@@ -176,7 +176,11 @@ struct RowKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainerProtocol
             f.dateFormat = format
             return f.string(from: date)
         case .unixTimestamp:
-            return String(Int64(date.timeIntervalSinceReferenceDate))
+            let t = date.timeIntervalSinceReferenceDate
+            guard t.isFinite, let secs = Int64(exactly: t.rounded(.towardZero)) else {
+                throw CSVError(kind: .invalidField, message: "\(name): date \(t) is not a whole number of seconds that fits in Int64")
+            }
+            return String(secs)
         }
     }
 
