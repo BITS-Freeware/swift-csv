@@ -5,7 +5,7 @@ import Foundation
 /// A dialect is a value: the defaults describe plain RFC 4180 CSV (comma
 /// delimiter, double-quote, CRLF record ends, BOM rejected, no trimming,
 /// strict mode). Every option is independent.
-public struct Dialect: Equatable {
+public struct Dialect: Equatable, Sendable {
     /// The field delimiter. Defaults to `,`.
     public var delimiter: Unicode.Scalar
     /// The quote character. Defaults to `"`.
@@ -18,16 +18,24 @@ public struct Dialect: Equatable {
     public var trim: Bool
     /// Whether to accept common malformations as warnings instead of errors.
     public var lenient: Bool
+    /// The longest row, in Unicode scalars, that the streaming reader
+    /// (`CSVStreamParser`) will buffer before it stops with a
+    /// `limitExceeded` error. Defaults to 4,194,304 (4 Mi scalars); `nil`
+    /// removes the limit. The streaming reader keeps about 12 bytes of
+    /// state per scalar of the current row, so this bounds its memory for
+    /// untrusted input. The batch reader (`CSV.parse`) already holds the
+    /// whole input and ignores this option.
+    public var maxRowLength: Int?
 
     /// The record end the writer emits between rows.
-    public enum RecordEnd: Equatable {
+    public enum RecordEnd: Equatable, Sendable {
         case crlf
         case lf
         case cr
     }
 
     /// How a byte order mark at the start of the input is handled.
-    public enum BOMHandling: Equatable {
+    public enum BOMHandling: Equatable, Sendable {
         /// A BOM is an error (strict).
         case reject
         /// A BOM is stripped silently.
@@ -42,7 +50,8 @@ public struct Dialect: Equatable {
         recordEnd: RecordEnd = .crlf,
         bom: BOMHandling = .reject,
         trim: Bool = false,
-        lenient: Bool = false
+        lenient: Bool = false,
+        maxRowLength: Int? = 4_194_304
     ) {
         self.delimiter = delimiter
         self.quote = quote
@@ -50,6 +59,7 @@ public struct Dialect: Equatable {
         self.bom = bom
         self.trim = trim
         self.lenient = lenient
+        self.maxRowLength = maxRowLength
     }
 }
 
@@ -66,6 +76,9 @@ extension Dialect {
         }
         if delimiter == quote {
             return "delimiter and quote must differ"
+        }
+        if let m = maxRowLength, m < 1 {
+            return "maxRowLength must be at least 1"
         }
         return nil
     }

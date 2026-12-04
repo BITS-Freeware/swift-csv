@@ -4,7 +4,7 @@ import Foundation
 public enum CSV {
     /// The result of a parse: the rows plus the warnings a lenient reader
     /// recorded. In strict mode `warnings` is always empty.
-    public struct ParseResult {
+    public struct ParseResult: Sendable {
         /// The parsed rows, including the header row.
         public let rows: [[String]]
         /// Warnings recorded by the lenient reader (empty in strict mode).

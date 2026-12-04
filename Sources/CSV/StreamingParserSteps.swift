@@ -215,3 +215,23 @@ extension CSVStreamParser {
         i += 1
     }
 }
+
+// MARK: - Row length limit
+
+extension CSVStreamParser {
+    /// Stops the parse with `limitExceeded` when the current row (from its
+    /// first scalar to the end of the buffer) is longer than the dialect's
+    /// `maxRowLength`.
+    func enforceRowLimit() {
+        guard error == nil, let limit = dialect.maxRowLength else { return }
+        guard scalars.count - rowStart > limit else { return }
+        let offset = rowStart < byteOffset.count ? byteOffset[rowStart] : (byteOffset.last ?? 0)
+        error = CSVError(
+            kind: .limitExceeded,
+            line: rowLine,
+            column: rowStart - rowLineStart + 1,
+            byteOffset: offset,
+            message: "row is longer than maxRowLength (\(limit) scalars)"
+        )
+    }
+}

@@ -5,9 +5,9 @@ import Foundation
 /// The header row is the type's `CodingKeys` in declaration order; each value
 /// becomes one data row. A `nil` optional is written as an empty field. The
 /// output uses the configured dialect.
-public struct CSVEncoder {
+public struct CSVEncoder: Sendable {
     /// How `Bool` values are spelled in the output.
-    public struct BoolStrategy: Equatable {
+    public struct BoolStrategy: Equatable, Sendable {
         /// The text of a true field. Defaults to `"true"`.
         public var trueString: String
         /// The text of a false field. Defaults to `"false"`.
@@ -19,7 +19,7 @@ public struct CSVEncoder {
     }
 
     /// How `Date` values are spelled in the output.
-    public enum DateStrategy: Equatable {
+    public enum DateStrategy: Equatable, Sendable {
         /// ISO 8601, e.g. `2026-12-02T17:30:00Z`.
         case iso8601
         /// ISO 8601 with fractional seconds, e.g. `2026-12-02T17:30:00.123Z`.
@@ -36,15 +36,38 @@ public struct CSVEncoder {
     public let bool: BoolStrategy
     /// How `Date` fields are written. Defaults to ISO 8601.
     public let date: DateStrategy
+    /// Whether to defuse spreadsheet formula injection. Defaults to `false`.
+    ///
+    /// Spreadsheet programs run a cell that starts with `=`, `+`, `-`, `@`,
+    /// tab or CR as a formula, so an attacker-controlled string such as
+    /// `=cmd|' /C calc'!A0` can run commands when a user opens the exported
+    /// file. When this is `true`, every text field that starts with one of
+    /// those characters gets a leading apostrophe (`'`), which spreadsheets
+    /// treat as "text, not a formula". Fields that are plain numbers
+    /// (`-5`, `+1.5`) are left alone. This changes the data: a reader gets
+    /// `'=1+1` back, not `=1+1`. It is off by default so that
+    /// `CSVDecoder(CSVEncoder(x)) == x`; turn it on when exporting
+    /// untrusted text for people to open in a spreadsheet.
+    public let sanitizeFormulas: Bool
 
     public init(
         dialect: Dialect = Dialect(),
         bool: BoolStrategy = BoolStrategy(),
-        date: DateStrategy = .iso8601
+        date: DateStrategy = .iso8601,
+        sanitizeFormulas: Bool = false
     ) {
         self.dialect = dialect
         self.bool = bool
         self.date = date
+        self.sanitizeFormulas = sanitizeFormulas
+    }
+
+    /// Prefixes a field that a spreadsheet would run as a formula.
+    static func sanitized(_ field: String) -> String {
+        guard let first = field.unicodeScalars.first else { return field }
+        guard "=+-@\t\r".unicodeScalars.contains(first) else { return field }
+        if Double(field) != nil { return field }
+        return "'" + field
     }
 
     /// Encodes `values` into CSV bytes (UTF-8).
@@ -65,7 +88,8 @@ public struct CSVEncoder {
             var fields: [String] = []
             fields.reserveCapacity(header.count)
             for key in header {
-                fields.append(row[key] ?? "")
+                let field = row[key] ?? ""
+                fields.append(sanitizeFormulas ? CSVEncoder.sanitized(field) : field)
             }
             rows.append(fields)
         }

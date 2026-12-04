@@ -3,8 +3,11 @@ import Foundation
 /// Convenience entry points that read a whole source in chunks and drive a
 /// `CSVStreamParser` for you. Each one calls `onRow` once per completed row
 /// (in order, including the header row) and throws the first error the
-/// parser records. Memory stays flat: only the current row is held at a
-/// time, regardless of the size of the source.
+/// parser records. Memory is bounded by the longest row (see
+/// `Dialect.maxRowLength`), not by the size of the source.
+///
+/// `onRow` may throw: the first error it throws stops the read at once and
+/// is rethrown to the caller, so a caller can abort early.
 extension CSVStreamParser {
     /// Reads the file at `url` in `chunkSize`-byte chunks.
     ///
@@ -14,7 +17,7 @@ extension CSVStreamParser {
         url: URL,
         dialect: Dialect = Dialect(),
         chunkSize: Int = 65_536,
-        onRow: @escaping ([String]) -> Void
+        onRow: @escaping ([String]) throws -> Void
     ) throws {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
@@ -29,15 +32,19 @@ extension CSVStreamParser {
         fileHandle: FileHandle,
         dialect: Dialect = Dialect(),
         chunkSize: Int = 65_536,
-        onRow: @escaping ([String]) -> Void
+        onRow: @escaping ([String]) throws -> Void
     ) throws {
-        let parser = CSVStreamParser(dialect: dialect, onRow: onRow)
-        while parser.error == nil {
-            let data = fileHandle.readData(ofLength: chunkSize)
-            if data.isEmpty { break }
+        let sink = RowSink(onRow)
+        let parser = CSVStreamParser(dialect: dialect, onRow: sink.deliver)
+        while parser.error == nil, sink.failure == nil {
+            // `read(upToCount:)` throws on an I/O error; `readData` would
+            // raise an Objective-C exception on Darwin.
+            guard let data = try fileHandle.read(upToCount: max(1, chunkSize)), !data.isEmpty else { break }
             parser.feed(data)
         }
+        try sink.rethrow()
         parser.finish()
+        try sink.rethrow()
         if let e = parser.error { throw e }
     }
 
@@ -51,20 +58,43 @@ extension CSVStreamParser {
     public static func read<S: AsyncSequence>(
         from sequence: S,
         dialect: Dialect = Dialect(),
-        onRow: @escaping ([String]) -> Void
+        onRow: @escaping ([String]) throws -> Void
     ) async throws where S.Element == Data {
-        let parser = CSVStreamParser(dialect: dialect, onRow: onRow)
+        let sink = RowSink(onRow)
+        let parser = CSVStreamParser(dialect: dialect, onRow: sink.deliver)
         do {
             for try await chunk in sequence {
                 parser.feed(chunk)
-                if parser.error != nil { break }
+                if parser.error != nil || sink.failure != nil { break }
             }
         }
         // If the sequence itself threw, let that error propagate: the input
         // was cut off and the parse is incomplete.
+        try sink.rethrow()
         if parser.error == nil {
             parser.finish()
+            try sink.rethrow()
             if let e = parser.error { throw e }
+        } else if let e = parser.error {
+            throw e
         }
+    }
+}
+
+/// Adapts a throwing row callback to the parser's non-throwing one: it
+/// remembers the first error and drops every later row.
+private final class RowSink {
+    private let body: ([String]) throws -> Void
+    private(set) var failure: Error?
+
+    init(_ body: @escaping ([String]) throws -> Void) { self.body = body }
+
+    func deliver(_ row: [String]) {
+        guard failure == nil else { return }
+        do { try body(row) } catch { failure = error }
+    }
+
+    func rethrow() throws {
+        if let failure { throw failure }
     }
 }

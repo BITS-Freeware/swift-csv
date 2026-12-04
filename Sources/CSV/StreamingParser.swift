@@ -9,8 +9,14 @@ import Foundation
 /// chunk boundaries; the parser holds back the last decoded scalar as
 /// lookahead so it never commits a decision it can't yet verify.
 ///
-/// Memory stays flat on large input: only the scalars of the current field
-/// (plus one lookahead scalar) and the current row are held at a time.
+/// Memory is bounded by the longest row, not the whole input: the parser
+/// holds the scalars of the current row (about 12 bytes of state per scalar)
+/// plus one lookahead scalar. `Dialect.maxRowLength` caps that row, so
+/// untrusted input cannot exhaust memory with one huge or unclosed quoted
+/// field; the parser then stops with a `limitExceeded` error.
+///
+/// The parser is a non-Sendable reference type: use one instance from one
+/// task at a time. `onRow` is called synchronously from `feed` and `finish`.
 ///
 /// Positions in errors and warnings match the batch reader: 1-based line,
 /// 1-based column in Unicode scalars, 0-based byte offset.
@@ -111,6 +117,7 @@ public final class CSVStreamParser {
         guard error == nil, !finished else { return }
         decode(data)
         step()
+        enforceRowLimit()
         compact()
     }
 
@@ -121,6 +128,7 @@ public final class CSVStreamParser {
         guard error == nil, !finished else { return }
         finished = true
         step()
+        enforceRowLimit()
         if error == nil, sawContent { flushEOF() }
     }
 

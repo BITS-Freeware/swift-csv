@@ -4,6 +4,41 @@ All notable changes to this project are recorded here. The format is based
 on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `Dialect.maxRowLength` (default 4,194,304 scalars; `nil` for none): the
+  streaming reader stops with the new `CSVError.Kind.limitExceeded` instead
+  of buffering an unbounded row. Adding an error kind can affect callers
+  that switch over `CSVError.Kind` without a `default`.
+- `CSVEncoder(sanitizeFormulas:)`, off by default, defuses spreadsheet
+  formula injection; the risk is documented in the README.
+- `Sendable` conformance for `Dialect`, `CSVError`, `CSVWarning`, `Row`,
+  `CSV.Table`, `CSV.ParseResult`, `CSVDecoder` and `CSVEncoder` and their
+  nested option types.
+
+### Changed
+
+- The `onRow` closure of `CSVStreamParser.read(url:)`, `read(fileHandle:)`
+  and `read(from:)` may now throw; the error stops the read and is rethrown.
+  Existing non-throwing closures keep compiling.
+- File reads use `FileHandle.read(upToCount:)`, so an I/O error is thrown
+  instead of raising an Objective-C exception on Darwin.
+
+### Fixed
+
+- The writer now quotes a field that starts with U+FEFF and, for trimming
+  dialects, fields with leading or trailing space or tab, so
+  `read(write(table)) == table` holds for those tables.
+- `CSVDecoder.decode(_:from: Data)` throws `invalidUTF8` instead of
+  replacing bad bytes with U+FFFD (behavior change: input that used to
+  decode now throws).
+- `CSVStreamParser.read(from:)` (async) now throws a parse error that stopped
+  the read early; it was dropped before.
+- README: streaming memory is bounded by the longest row, not constant;
+  Swift 5.10 or later is required.
+
 ## [0.1.0] - 2026-12-02
 
 First release.
