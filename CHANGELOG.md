@@ -57,9 +57,11 @@ adheres to [Semantic Versioning](https://semver.org/).
   (`12abc` used to decode as 12).
 - `CSVEncoder` throws `invalidField` for a date that `.unixTimestamp`
   cannot write (non-finite or out of `Int64` range) instead of trapping.
-- `.unixTimestamp` now counts seconds from 1970-01-01, as its name and
-  docs say; it used the 2001 reference date (behavior change: values
-  written or read with it shift by 978,307,200 seconds).
+- New date strategy `.secondsSince1970` reads and writes Unix time.
+  `.unixTimestamp` keeps counting from the 2001 reference date, as in
+  0.1.0, so files written with it still read back correctly; its docs now
+  say so. (A new case on the public `DateStrategy` enums: an exhaustive
+  `switch` over them needs a new branch.)
 - A dialect whose delimiter or quote is U+FEFF is rejected as invalid,
   since its output would be read back as a byte order mark.
 - Docs: strict mode can still record the byte order mark warning that

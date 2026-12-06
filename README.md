@@ -226,7 +226,8 @@ and `-nan` included, is prefixed. The data then differs from the input, so do no
 it for files you read back with `CSVDecoder`.
 
 `Date` strategies: `.iso8601`, `.iso8601WithFractionalSeconds`,
-`.formatted(String)` (a `DateFormatter` format), and `.unixTimestamp`.
+`.formatted(String)` (a `DateFormatter` format), `.secondsSince1970` (Unix time), and
+`.unixTimestamp` (whole seconds since 2001-01-01, kept as 0.1.0 wrote it; not Unix time).
 
 ## Errors and warnings
 

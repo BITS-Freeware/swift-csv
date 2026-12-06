@@ -175,8 +175,9 @@ struct RowKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainerProtocol
             f.locale = Locale(identifier: "en_US_POSIX")
             f.dateFormat = format
             return f.string(from: date)
-        case .unixTimestamp:
-            let t = date.timeIntervalSince1970
+        case .unixTimestamp, .secondsSince1970:
+            let t = encoder.date == .unixTimestamp
+                ? date.timeIntervalSinceReferenceDate : date.timeIntervalSince1970
             guard t.isFinite, let secs = Int64(exactly: t.rounded(.towardZero)) else {
                 throw CSVError(kind: .invalidField, message: "\(name): date \(t) is not a whole number of seconds that fits in Int64")
             }

@@ -73,10 +73,12 @@ final class CodableHostileInputTests: XCTestCase {
     private struct When: Codable { let when: Date }
 
     func testUnrepresentableUnixTimestampThrowsInsteadOfTrapping() {
-        let enc = CSVEncoder(date: .unixTimestamp)
-        for t in [1e300, -1e300, Double.nan, Double.infinity] {
-            XCTAssertThrowsError(try enc.encode([When(when: Date(timeIntervalSince1970: t))]), "\(t)") { e in
-                XCTAssertEqual((e as? CSVError)?.kind, .invalidField)
+        for strategy in [CSVEncoder.DateStrategy.unixTimestamp, .secondsSince1970] {
+            let enc = CSVEncoder(date: strategy)
+            for t in [1e300, -1e300, Double.nan, Double.infinity] {
+                XCTAssertThrowsError(try enc.encode([When(when: Date(timeIntervalSince1970: t))]), "\(t)") { e in
+                    XCTAssertEqual((e as? CSVError)?.kind, .invalidField)
+                }
             }
         }
     }

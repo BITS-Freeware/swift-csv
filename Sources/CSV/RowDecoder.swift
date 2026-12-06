@@ -181,6 +181,9 @@ struct RowKeyedContainer<Key: CodingKey>: KeyedDecodingContainerProtocol {
             return f.date(from: raw)
         case .unixTimestamp:
             guard let secs = Int64(raw) else { return nil }
+            return Date(timeIntervalSinceReferenceDate: TimeInterval(secs))
+        case .secondsSince1970:
+            guard let secs = Int64(raw) else { return nil }
             return Date(timeIntervalSince1970: TimeInterval(secs))
         }
     }

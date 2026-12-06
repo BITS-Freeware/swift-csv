@@ -26,8 +26,13 @@ public struct CSVEncoder: Sendable {
         case iso8601WithFractionalSeconds
         /// A `DateFormatter` format string, e.g. `"yyyy-MM-dd"`.
         case formatted(String)
-        /// Unix time: whole seconds since 1970-01-01T00:00:00Z.
+        /// Whole seconds since 2001-01-01T00:00:00Z (Foundation's reference
+        /// date), as 0.1.0 wrote and read them. Despite the name this is not
+        /// Unix time; it is kept so files from 0.1.0 still read correctly.
+        /// Use `secondsSince1970` for Unix time.
         case unixTimestamp
+        /// Unix time: whole seconds since 1970-01-01T00:00:00Z.
+        case secondsSince1970
     }
 
     /// The dialect the output is written with. Defaults to strict RFC 4180.
