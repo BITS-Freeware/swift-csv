@@ -2,7 +2,7 @@ import Foundation
 
 /// A single data row of a parsed table: the field values plus the header
 /// names, so a field can be looked up by column index or by name.
-public struct Row {
+public struct Row: Sendable {
     /// The header names, in column order. Empty when the table has no header.
     public let header: [String]
     /// The field values, in column order.
@@ -29,7 +29,7 @@ public struct Row {
 
 extension CSV {
     /// How the header of a table is determined.
-    public enum HeaderMode: Equatable {
+    public enum HeaderMode: Equatable, Sendable {
         /// The first row of the input is the header (the default).
         case firstRow
         /// The header is supplied; every input row is a data row.
@@ -39,8 +39,9 @@ extension CSV {
     }
 
     /// A parsed table: the header names, the data rows, and the warnings a
-    /// lenient reader recorded. In strict mode `warnings` is always empty.
-    public struct Table {
+    /// lenient reader recorded. In strict mode `warnings` holds at most the
+    /// byte order mark warning that `BOMHandling.stripWithWarning` asks for.
+    public struct Table: Sendable {
         /// The header names, in column order. Empty when the table has no header.
         public let header: [String]
         /// The data rows, each carrying the header for name lookups.

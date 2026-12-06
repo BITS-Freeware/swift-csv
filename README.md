@@ -1,9 +1,9 @@
 # swift-csv
 
 CSV for Swift (RFC 4180 and the common dialects): a strict reader, a
-round-trip writer, header-aware rows, streaming reads in constant memory,
-and `Codable` encoding and decoding. No dependencies. Works on macOS 13+,
-iOS 16+ and Linux.
+round-trip writer, header-aware rows, streaming reads with bounded memory,
+and `Codable` encoding and decoding. No dependencies. Needs Swift 5.10 or
+later; works on macOS 13+, iOS 16+ and Linux.
 
 ```swift
 import CSV
@@ -43,7 +43,8 @@ do {
 ### Warnings (lenient mode)
 
 `parseWithWarnings` returns the rows together with the warnings a lenient
-reader recorded. In strict mode `warnings` is always empty.
+reader recorded. In strict mode `warnings` holds at most the byte order mark
+warning that `.stripWithWarning` asks for.
 
 ```swift
 let result = try CSV.parseWithWarnings(text, dialect: Dialect(lenient: true))
@@ -93,8 +94,9 @@ let table = try CSV.parseTable(text, header: .none)
 ```
 
 Duplicate or empty header names are an error in strict mode and a warning
-in lenient mode. A row whose field count differs from the header's is an
-error in strict mode and a warning in lenient mode.
+in lenient mode; there is no option to allow duplicates in strict mode. A
+row whose field count differs from the header's is an error in strict mode
+and a warning in lenient mode.
 
 Each `Row` looks up a field by index or by name:
 
@@ -121,13 +123,22 @@ let data = CSV.write(
 ```
 
 The output is always accepted by the strict reader for the same dialect,
-so `read(write(table)) == table` for any table.
+so `read(write(table)) == table` for any table. The writer quotes a field
+that starts with U+FEFF (a reader would strip it as a byte order mark) and,
+when the dialect trims, a field with leading or trailing space or tab.
 
 ## Streaming
 
 For large files, `CSVStreamParser` reads in chunks and calls `onRow` once
-per completed row. Memory stays flat: only the current row is held at a
-time, regardless of the size of the source. A quoted field or a multi-byte
+per completed row. Memory is bounded by the longest row, not the size of
+the source: the parser holds the current row (about 12 bytes of state per
+Unicode scalar) plus at most 64 KB of the chunk being fed, however large
+that chunk is. `Dialect.maxRowLength` (default 4,194,304 scalars, `nil`
+for no limit) stops the read with a `limitExceeded` error as soon as a
+row (its record end not counted) passes it, whatever the chunk sizes, so
+a hostile file with one huge or never-closed quoted field cannot exhaust
+memory.
+The `onRow` callback of the convenience readers may throw to stop early. A quoted field or a multi-byte
 character split across chunk boundaries is handled correctly.
 
 ```swift
@@ -191,8 +202,32 @@ let decoder = CSVDecoder(
 )
 ```
 
+`CSVDecoder.decode(_:from: Data)` rejects invalid UTF-8 with an
+`invalidUTF8` error, like `CSV.parse`. Arrays and nested types (including
+optionals of them) are not supported and throw `notFlat`. Non-finite
+`Double`s are written as `nan`, `inf` and `-inf`, and read back by the
+decoder.
+
+### Formula injection
+
+A spreadsheet runs a cell that starts with `=`, `+`, `-`, `@`, tab or CR as
+a formula. If you export untrusted text and people open the file in Excel,
+Numbers or Sheets, a value such as `=cmd|' /C calc'!A0` can run commands.
+By default `CSVEncoder` writes values verbatim, so that decoding gives back
+exactly what you encoded. Turn on the opt-in sanitiser for such exports:
+
+```swift
+let encoder = CSVEncoder(sanitizeFormulas: true)
+```
+
+It prefixes risky text fields with an apostrophe. Plain decimal numbers
+such as `-5`, `+1.5` or `-1e5` are left alone; other signed text, `-inf`
+and `-nan` included, is prefixed. The data then differs from the input, so do not use
+it for files you read back with `CSVDecoder`.
+
 `Date` strategies: `.iso8601`, `.iso8601WithFractionalSeconds`,
-`.formatted(String)` (a `DateFormatter` format), and `.unixTimestamp`.
+`.formatted(String)` (a `DateFormatter` format), `.secondsSince1970` (Unix time), and
+`.unixTimestamp` (whole seconds since 2001-01-01, kept as 0.1.0 wrote it; not Unix time).
 
 ## Errors and warnings
 
@@ -201,8 +236,12 @@ let decoder = CSVDecoder(
 `quoteInUnquotedField`, `unclosedQuote`, `textAfterClosingQuote`,
 `bareCarriageReturn`, `byteOrderMark`, `invalidUTF8`, `raggedRow`,
 `emptyHeaderName`, `duplicateHeaderName`, `invalidDialect`, `invalidField`,
-`missingColumn`, `notFlat`, `notImplemented`. Warning kinds are the same
-set minus the strict-only ones.
+`missingColumn`, `notFlat`, `limitExceeded`, `notImplemented`. Warning
+kinds are the input problems lenient mode accepts: `quoteInUnquotedField`,
+`unclosedQuote`, `textAfterClosingQuote`, `bareCarriageReturn`,
+`byteOrderMark`, `raggedRow`, `emptyHeaderName`, `duplicateHeaderName`.
+The other error kinds (`invalidUTF8`, `limitExceeded` and the
+dialect and Codable kinds) are errors in both modes.
 
 ## Building and testing
 

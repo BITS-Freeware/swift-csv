@@ -86,10 +86,13 @@ struct PoisonUnkeyed: UnkeyedEncodingContainer {
     mutating func encode(_ value: UInt32) throws { try fail() }
     mutating func encode(_ value: UInt64) throws { try fail() }
     mutating func encode<T: Encodable>(_ value: T) throws { try fail() }
+    // Int128 and UInt128 exist only from the Swift 6.0 standard library.
+    #if compiler(>=6.0)
     @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
     mutating func encode(_ value: Int128) throws { try fail() }
     @available(macOS 15.0, iOS 18.0, watchOS 11.0, tvOS 18.0, visionOS 2.0, *)
     mutating func encode(_ value: UInt128) throws { try fail() }
+    #endif
 
     mutating func nestedContainer<NestedKey: CodingKey>(keyedBy type: NestedKey.Type) -> KeyedEncodingContainer<NestedKey> {
         KeyedEncodingContainer(PoisonKeyed<NestedKey>())

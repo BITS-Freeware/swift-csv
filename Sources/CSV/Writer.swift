@@ -3,7 +3,10 @@ import Foundation
 extension CSV {
     /// Writes a table (header plus data rows) to CSV bytes using the given
     /// dialect. A field is quoted when it contains the delimiter, the quote
-    /// character, or a line break (CR or LF), or when `alwaysQuote` is set.
+    /// character, or a line break (CR or LF), when it starts with a byte
+    /// order mark (U+FEFF, which a reader would otherwise strip), when the
+    /// dialect trims and the field has leading or trailing space or tab, or
+    /// when `alwaysQuote` is set.
     /// Quotes inside a quoted field are doubled. The dialect's record end is
     /// written after every row, including the last.
     ///
@@ -61,13 +64,21 @@ extension CSV {
     }
 
     /// Whether a field must be quoted to survive a strict round-trip: it
-    /// contains the delimiter, the quote character, or a line break.
+    /// contains the delimiter, the quote character, or a line break, starts
+    /// with U+FEFF, or (with `trim`) has leading or trailing space or tab.
     private static func needsQuoting(_ field: String, dialect: Dialect) -> Bool {
         let scalars = field.unicodeScalars
         if scalars.contains(dialect.delimiter) { return true }
         if scalars.contains(dialect.quote) { return true }
         if scalars.contains("\n") { return true }
         if scalars.contains("\r") { return true }
+        // A leading BOM would be read as a byte order mark, not content.
+        if scalars.first == "\u{FEFF}" { return true }
+        // A trimming reader would drop leading and trailing space or tab.
+        if dialect.trim {
+            if let first = scalars.first, first == " " || first == "\t" { return true }
+            if let last = scalars.last, last == " " || last == "\t" { return true }
+        }
         return false
     }
 
