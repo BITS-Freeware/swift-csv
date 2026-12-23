@@ -6,7 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+**Check files that 0.1.0 wrote from types with custom `CodingKeys`.** Their
+renamed columns are empty (see the first entry under Fixed).
+
 ### Added
+
+- `CSVDecoder` and `CSVEncoder` support `URL` and every type that is coded as a
+  single value: enums with raw values, `UUID`, and wrappers around a scalar.
+  Dictionaries work as rows.
+- `CSVDecoder.decode(_:from:)` takes a `CSV.Table`, and both coders have a
+  `userInfo`.
+- `CSVStreamParser.init` has a default dialect, and `CSVWarning` is
+  `CustomStringConvertible`.
 
 - `Dialect.maxRowLength` (default 4,194,304 scalars; `nil` for none): the
   streaming reader stops with the new `CSVError.Kind.limitExceeded` instead
@@ -23,6 +34,16 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `CSV.parse` and `CSVStreamParser` are one reader now, which works on bytes: it
+  is seven times as fast in the benchmark, and the batch reader no longer needs 12 bytes
+  of memory for each character of the input. The stream delivers a row at its
+  line feed; it used to wait for the next byte.
+- An error thrown by a row type's `init(from:)` is passed on. `CSVDecoder` used
+  to replace it with `notImplemented` and hide its reason.
+- The writer writes a row with one empty field as `""`, not as a blank line,
+  which many readers skip.
+- `sanitizeFormulas` covers a leading line feed and the full-width forms of
+  `=`, `+`, `-`, and `@`.
 - The `onRow` closure of `CSVStreamParser.read(url:)`, `read(fileHandle:)`
   and `read(from:)` may now throw; the error stops the read and is rethrown.
   Existing non-throwing closures keep compiling.
@@ -31,6 +52,22 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`CSVEncoder` lost the data of renamed columns.** It named the columns after
+  the properties, not the `CodingKeys`, and left the ones whose names differ
+  empty. The header now holds the coding keys, and a column that only some rows
+  write is kept.
+- `CSVDecoder` errors name the line in the input. Line breaks in quoted fields
+  used to throw the number off.
+- `CSVDecoder` refuses numbers outside a type's range (`1e999`), which became
+  infinite, and reads a `Float` without rounding twice.
+- Decoding a row as a dictionary gave an empty one.
+- `CSVEncoder` refuses an invalid dialect, and a nested container that nothing
+  is written to.
+- Dates decode three times as fast and encode 25 times as fast, and wide tables
+  no longer search the header for every field.
+- Invalid UTF-8 has a position in every reader.
+- A stray text after a closing quote no longer makes a CR record end a warning
+  when the dialect uses CR.
 - The writer now quotes a field that starts with U+FEFF and, for trimming
   dialects, fields with leading or trailing space or tab, so
   `read(write(table)) == table` holds for those tables.

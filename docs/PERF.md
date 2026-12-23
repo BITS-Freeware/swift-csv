@@ -6,8 +6,8 @@ file in 64 KB chunks.
 
 ## M5 — Streaming memory (200 MB file, 64 KB chunks)
 
-The parser's own buffers stay flat while reading: the scalar buffer holds only
-the current line plus one lookahead scalar, and the row/field buffers hold one
+The parser's own buffers stay flat while reading: the byte buffer holds the
+current row plus one slice of the chunk, and the row and field buffers hold one
 row. The footprint growth seen on macOS is the OS file-read path (the file's
 resident page-cache pages), not the parser — see
 `docs/decisions/0006-measure-memory-on-linux.md`.
@@ -38,6 +38,14 @@ bytes and a write of the same table. It runs in `scripts/check.sh quick`
 
 Machine: Apple M6, 12 cores, macOS 27.2.1, Swift release build (`-O`).
 Throughput is about 50 MB/s read and 148 MB/s write.
+
+The same benchmark before and after decision 0010 (one reader over bytes), both
+on one 4-core Linux machine:
+
+| Operation | Bytes | Before | After |
+|-----------|-------|--------|-------|
+| Read (streaming, 64 KB chunks) | 98,888,930 | 5.27 s | 0.67 s |
+| Write | 98,888,930 | 2.47 s | 0.83 s |
 
 Two optimizations landed with this milestone:
 

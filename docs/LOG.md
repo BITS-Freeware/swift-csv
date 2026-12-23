@@ -2,6 +2,11 @@
 
 Older entries from `STATUS.md`, moved to keep that file short. Newest first.
 
+- 2026-12-04: Audit verification: strict UTF-8 in every reader, absolute streaming byte offsets, decoder no longer traps on out-of-range integers or short lenient rows, strict `Decimal`, Unix-epoch `.unixTimestamp`, U+FEFF dialects rejected; seeded property, differential, and fuzz tests. 166 tests green.
+- 2026-12-04: Audit fixes: streaming row limit, writer quotes BOM and trim edge cases, strict UTF-8 in the decoder, opt-in formula sanitiser, throwing `onRow`, `Sendable`, 5.10 CI job. 145 tests green.
+- 2026-12-03: Point the CHANGELOG release link at BITS-Freeware/swift-csv; the move is done.
+- 2026-12-02: M8 done (4461835 + 45bde5d). README API guide (examples guarded by `READMEExampleTests`), `CHANGELOG.md`, and tag `v0.1.0` pushed with CI green. 127 tests green. All milestones complete; "Move to BITS-Freeware" listed under Needs the Maintainer.
+- 2026-12-02: M8 in progress (4461835). README API guide with examples verified against the real API (11 guard tests), `CHANGELOG.md` for 0.1.0. 127 tests green. Tag `v0.1.0` next.
 - 2026-12-02: M6 done (0de9de8 + 5a017db), CI green. Codable support for flat types; 116 tests green incl. strict round-trip. M7 (Performance) next.
 - 2026-12-02: M5 done (f9ef453), CI green. 200 MB streaming read peaks at 23.5 MB on Linux (under the 32 MB gate); recorded in `docs/PERF.md`. M6 (Codable) next.
 - 2026-12-02: M5 streaming reader + convenience entry points; every-byte-boundary test; 93 tests green. Memory gate wired for Linux (decision 0006); `scripts/check.sh long` + CI long mode; `docs/PERF.md` created.

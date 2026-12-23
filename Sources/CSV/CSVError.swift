@@ -4,7 +4,8 @@ import Foundation
 ///
 /// Every error carries the position in the input where the problem was
 /// found: the 1-based line, the 1-based column (Unicode scalars), and the
-/// 0-based byte offset. `notImplemented` has no position.
+/// 0-based byte offset. An error about a decoded value has only the line that
+/// its row starts on.
 public struct CSVError: Error, CustomStringConvertible, Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         /// A quote character inside an unquoted field.
@@ -37,7 +38,8 @@ public struct CSVError: Error, CustomStringConvertible, Equatable, Sendable {
         case notFlat
         /// A row is longer than `Dialect.maxRowLength` (streaming reader).
         case limitExceeded
-        /// A feature of the library is not implemented yet.
+        /// Never thrown. 0.1.0 threw it in place of an error from a row
+        /// type's own `init(from:)`, which is now passed on as it is.
         case notImplemented
     }
 
@@ -48,16 +50,14 @@ public struct CSVError: Error, CustomStringConvertible, Equatable, Sendable {
     public let message: String?
 
     public var description: String {
-        switch (kind, line, column, byteOffset) {
-        case (.notImplemented, _, _, _):
-            return "not implemented"
-        case let (kind, line?, column?, offset?):
+        switch (line, column, byteOffset) {
+        case let (line?, column?, offset?):
             return "\(kind) at line \(line), column \(column), byte offset \(offset)"
-        case let (kind, line?, column?, _):
-            return "\(kind) at line \(line), column \(column)"
+                + (message.map { ": \($0)" } ?? "")
+        case let (line?, column?, nil):
+            return "\(kind) at line \(line), column \(column)" + (message.map { ": \($0)" } ?? "")
         default:
-            if let message { return "\(kind): \(message)" }
-            return "\(kind)"
+            return message.map { "\(kind): \($0)" } ?? "\(kind)"
         }
     }
 

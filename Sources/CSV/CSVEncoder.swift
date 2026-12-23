@@ -2,8 +2,8 @@ import Foundation
 
 /// Encodes flat `Codable` types into CSV.
 ///
-/// The header row is the type's `CodingKeys` in declaration order; each value
-/// becomes one data row. A `nil` optional is written as an empty field. The
+/// The header row is the type's coding keys, and each value becomes one data
+/// row. A `nil` optional is written as an empty field. The
 /// output uses the configured dialect.
 public struct CSVEncoder: Sendable {
     /// How `Bool` values are spelled in the output.
@@ -24,7 +24,9 @@ public struct CSVEncoder: Sendable {
         case iso8601
         /// ISO 8601 with fractional seconds, e.g. `2026-12-02T17:30:00.123Z`.
         case iso8601WithFractionalSeconds
-        /// A `DateFormatter` format string, e.g. `"yyyy-MM-dd"`.
+        /// A `DateFormatter` format string, e.g. `"yyyy-MM-dd"`. A format
+        /// without a time zone means the system's time zone, so the same text
+        /// can stand for another moment on another machine.
         case formatted(String)
         /// Whole seconds since 2001-01-01T00:00:00Z (Foundation's reference
         /// date), as 0.1.0 wrote and read them. Despite the name this is not
@@ -41,10 +43,12 @@ public struct CSVEncoder: Sendable {
     public let bool: BoolStrategy
     /// How `Date` fields are written. Defaults to ISO 8601.
     public let date: DateStrategy
+    /// Values that the row types can read from `Encoder.userInfo`.
+    public var userInfo: [CodingUserInfoKey: any Sendable] = [:]
     /// Whether to defuse spreadsheet formula injection. Defaults to `false`.
     ///
     /// Spreadsheet programs run a cell that starts with `=`, `+`, `-`, `@`,
-    /// tab or CR as a formula, so an attacker-controlled string such as
+    /// tab, CR, or LF as a formula, so an attacker-controlled string such as
     /// `=cmd|' /C calc'!A0` can run commands when a user opens the exported
     /// file. When this is `true`, every text field that starts with one of
     /// those characters gets a leading apostrophe (`'`), which spreadsheets
@@ -72,7 +76,9 @@ public struct CSVEncoder: Sendable {
     /// other spellings (`-inf`, `-nan`, `-0x1p3`) are not plain numbers.
     static func sanitized(_ field: String) -> String {
         guard let first = field.unicodeScalars.first else { return field }
-        guard "=+-@\t\r".unicodeScalars.contains(first) else { return field }
+        // The last four are the full-width forms, which Excel treats alike in
+        // some languages.
+        guard "=+-@\t\r\n\u{FF1D}\u{FF0B}\u{FF0D}\u{FF20}".unicodeScalars.contains(first) else { return field }
         if isPlainNumber(field) { return field }
         return "'" + field
     }
@@ -100,49 +106,32 @@ public struct CSVEncoder: Sendable {
 
     /// Encodes `values` into CSV bytes (UTF-8).
     ///
-    /// The header is the type's `CodingKeys` in declaration order. Every
-    /// column is pre-seeded as an empty field before each value is encoded, so
-    /// a `nil` optional (which synthesized `Codable` omits) still appears as an
-    /// empty field. The output uses the configured dialect.
+    /// The header holds the coding keys in the order in which the values first
+    /// write them, which is the declaration order for a type whose `Codable`
+    /// conformance the compiler writes. A `nil` optional is an empty field, and
+    /// so is a column that a value doesn't write at all. An empty array gives
+    /// empty output, because there is no value to take the columns from.
+    ///
+    /// Throws `CSVError` for a value that a flat row can't hold and for an
+    /// invalid dialect, and passes on any other error that a type's
+    /// `encode(to:)` throws.
     public func encode<T: Encodable>(_ values: [T]) throws -> Data {
-        guard let first = values.first else {
-            return Data()
+        if let message = dialect.validate() {
+            throw CSVError(kind: .invalidDialect, message: message)
         }
-        // The header is the type's CodingKeys in declaration order.
-        let header = codingKeys(of: first)
+        let context = EncodingContext(bool: bool, dates: DateText(date), userInfo: userInfo)
         var rows: [[String]] = []
+        rows.reserveCapacity(values.count)
         for value in values {
-            let row = try encodeRow(value, header: header)
-            var fields: [String] = []
-            fields.reserveCapacity(header.count)
-            for key in header {
-                let field = row[key] ?? ""
-                fields.append(sanitizeFormulas ? CSVEncoder.sanitized(field) : field)
-            }
-            rows.append(fields)
+            context.startRow()
+            try value.encode(to: RowEncoder(context: context))
+            if let failure = context.failure { throw failure }
+            rows.append(sanitizeFormulas ? context.fields.map(CSVEncoder.sanitized) : context.fields)
+        }
+        let header = context.header
+        for i in rows.indices where rows[i].count < header.count {
+            rows[i] += Array(repeating: "", count: header.count - rows[i].count)
         }
         return CSV.write(header: header, rows: rows, dialect: dialect)
-    }
-
-    /// The column names for a value, in declaration order.
-    ///
-    /// `Mirror` reflects the value's stored properties in declaration order and
-    /// includes `nil` optionals, so every column is present even when the value
-    /// omits it. This matches the type's `CodingKeys` for standard structs,
-    /// which is what the ROADMAP means by "columns by … CodingKeys".
-    private func codingKeys<T: Encodable>(of value: T) -> [String] {
-        Mirror(reflecting: value).children.compactMap { $0.label }
-    }
-
-    /// Encodes one value into its field strings. `header` is pre-seeded as
-    /// empty fields so every column is present even when the value omits it.
-    private func encodeRow<T: Encodable>(_ value: T, header: [String]) throws -> [String: String] {
-        let encoder = RowEncoder(bool: bool, date: date)
-        for key in header {
-            encoder.keyOrder.append(key)
-            encoder.fields[key] = ""
-        }
-        try value.encode(to: encoder)
-        return encoder.fields
     }
 }

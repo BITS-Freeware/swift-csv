@@ -94,7 +94,7 @@ final class HostileInputTests: XCTestCase {
         parser.feed(Data(text.utf8))
         parser.finish()
         XCTAssertNil(parser.error)
-        XCTAssertLessThanOrEqual(parser.peakBufferedScalars, CSVStreamParser.sliceSize + 16)
+        XCTAssertLessThanOrEqual(parser.peakBufferedBytes, CSVStreamParser.sliceSize + 16)
     }
 
     func testSliceBoundaryInsideAMultiByteScalarMatchesBatch() {
@@ -186,7 +186,7 @@ final class HostileInputTests: XCTestCase {
 
     func testSanitizerLeavesNumbersAndPlainTextAlone() throws {
         let enc = CSVEncoder(sanitizeFormulas: true)
-        for ok in ["-5", "+1.5", "hello", "a=b", ""] {
+        for ok in ["-5", "+1.5", "hello", "a=b"] {
             let out = String(decoding: try enc.encode([Cell(text: ok)]), as: UTF8.self)
             XCTAssertEqual(out, "text\r\n\(ok)\r\n")
         }
