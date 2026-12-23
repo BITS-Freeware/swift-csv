@@ -1,9 +1,9 @@
 # Status
 
-- **Current milestone:** none open. M0 to M8 are done, and 0.1.0 is released.
-- **Last done:** a full review for 0.2.0 (see Unreleased in `CHANGELOG.md`). The
+- **Current milestone:** none open. M0 to M8 are done, and 0.2.0 is released.
+- **Last done:** a full review for 0.2.0 (see 0.2.0 in `CHANGELOG.md`). The
   lenient reader agrees with Python's `csv` module on 60,000 random inputs.
-- **Next step:** release 0.2.0.
+- **Next step:** none open.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -17,9 +17,6 @@
 
 ## Needs the Maintainer
 
-- Release 0.2.0: approve the version, then tag the commit on `main`. Files that
-  0.1.0 wrote from types with renamed coding keys have empty columns; say so in
-  the release notes.
 - Changes left for a decision: an option to allow duplicate header names,
   support for lists in a field, and Swift 6 language mode.
 
@@ -28,3 +25,4 @@
 - 2026-12-23: review for 0.2.0: columns from coding keys, single-value types,
   one reader over bytes, and CI with a pinned action (194 tests). Older entries
   are in `docs/LOG.md`.
+- 2026-12-23: version 0.2.0.

@@ -6,6 +6,13 @@ and `Codable` encoding and decoding. No dependencies. Needs Swift 5.10 or
 later; works on macOS 13+, iOS 16+, and Linux.
 
 ```swift
+// Package.swift
+.package(url: "https://github.com/BITS-Freeware/swift-csv.git", from: "0.2.0")
+// and in your target:
+.product(name: "CSV", package: "swift-csv")
+```
+
+```swift
 import CSV
 ```
 
