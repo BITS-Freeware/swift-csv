@@ -1,26 +1,25 @@
 import Foundation
 
-/// A resumable, chunk-driven CSV reader.
+/// A resumable, chunk-driven CSV reader. The batch reader (`CSV.parse`) runs
+/// on it too, so both give the same rows, errors, and warnings.
 ///
-/// Feed it `Data` chunks in any size (even one byte at a time) and it
-/// produces the exact same rows, errors and warnings as the batch reader
-/// (`CSV.parse`) would for the same input. A quoted field, a CRLF record
-/// end, a doubled quote, or a multi-byte character may all be split across
-/// chunk boundaries; the parser holds back the last decoded scalar as
-/// lookahead so it never commits a decision it can't yet verify.
+/// Feed it `Data` chunks of any size, even one byte at a time. A quoted
+/// field, a CRLF record end, a doubled quote, or a multi-byte character may
+/// all be split across chunks; the parser waits for the next chunk where it
+/// can't yet tell what it is looking at.
 ///
 /// Memory is bounded by the longest row, not the whole input: the parser
-/// holds the scalars of the current row (about 12 bytes of state per scalar)
-/// plus at most one 64 KB slice of the chunk being fed. `Dialect.maxRowLength`
-/// caps that row, checked after every scalar, so untrusted input cannot
-/// exhaust memory with one huge or unclosed quoted field, whatever the chunk
-/// sizes; the parser then stops with a `limitExceeded` error.
+/// holds the bytes of the current row and its fields, plus at most one 64 KB
+/// slice of the chunk being fed. `Dialect.maxRowLength` caps that row, so
+/// untrusted input cannot exhaust memory with one huge or unclosed quoted
+/// field; the parser then stops with a `limitExceeded` error, at the same
+/// place whatever the chunk sizes.
 ///
 /// The parser is a non-Sendable reference type: use one instance from one
 /// task at a time. `onRow` is called synchronously from `feed` and `finish`.
 ///
-/// Positions in errors and warnings match the batch reader: 1-based line,
-/// 1-based column in Unicode scalars, 0-based byte offset.
+/// Positions in errors and warnings: 1-based line, 1-based column in Unicode
+/// scalars, 0-based byte offset.
 public final class CSVStreamParser {
     /// Called once per completed row, in order, including the header row.
     public let onRow: ([String]) -> Void
@@ -35,59 +34,41 @@ public final class CSVStreamParser {
     // MARK: - Dialect
 
     let dialect: Dialect
-    let delimiter: Unicode.Scalar
-    let quote: Unicode.Scalar
-    let lenient: Bool
+    /// The UTF-8 bytes of the delimiter and of the quote.
+    let delimiter: [UInt8]
+    let quote: [UInt8]
+    /// `Dialect.maxRowLength`, or `nil` for the batch reader.
+    let rowLimit: Int?
 
-    // MARK: - Decoded scalar buffer
+    // MARK: - Input buffer. Every `Int` position below is an index into it.
 
-    /// Decoded scalars of everything fed so far (the BOM, if stripped, is
-    /// skipped by advancing `i`, not by removing it). `byteOffset[i]` is the
-    /// 0-based byte offset of `scalars[i]` in the input.
-    var scalars: [Unicode.Scalar] = []
-    var byteOffset: [Int] = []
-    /// The largest `scalars` has grown to (for tests of the memory bound).
-    var peakBufferedScalars = 0
-    /// `feed` decodes and parses its chunk this many bytes at a time, so a
-    /// large chunk does not become a large scalar buffer.
+    /// The bytes that are still needed: the current row, at least.
+    var buffer: [UInt8] = []
+    /// The offset in the input of `buffer[0]`.
+    var bufferOffset = 0
+    /// The end of the bytes that were checked to be whole, well-formed UTF-8
+    /// sequences. The parser reads no further.
+    var checkedEnd = 0
+    /// The largest `buffer` has grown to (for tests of the memory bound).
+    var peakBufferedBytes = 0
+    /// `feed` parses its chunk this many bytes at a time, so a large chunk
+    /// does not become a large buffer.
     static let sliceSize = 65_536
-    /// Bytes of the current chunk that have not yet been decoded (an
-    /// incomplete multi-byte sequence at the end of the previous chunk).
-    var pendingBytes: [UInt8] = []
-    /// 0-based byte offset in the input of `pendingBytes[0]`, or of the
-    /// next byte to be fed when nothing is pending.
-    var pendingStartByte = 0
-    /// Byte offset of an ill-formed UTF-8 sequence found by `decode`. The
-    /// error is raised after the scalars before it have been parsed.
-    var utf8FailureByte: Int?
 
-    // MARK: - Parser state (mirrors CSVParser)
+    // MARK: - Position
 
-    var i = 0
+    var position = 0
     var line = 1
     var lineStart = 0
     var rowStart = 0
     var rowLine = 1
-    var rowLineStart = 0
-    var headerCount: Int? = nil
-    var row: [String] = []
-    private var bomChecked = false
-    private var finished = false
-    /// True once the parser has seen at least one non-BOM scalar. The batch
-    /// parser returns no rows for empty (or BOM-only) input, so the EOF
-    /// flush must not emit a row unless real content was present.
-    private var sawContent = false
-    /// True when the most recently completed action was a record end (the
-    /// row was already emitted and no new field started). The batch parser
-    /// returns at EOF in that case without emitting another row; it only
-    /// emits a row at EOF when the input ends on a delimiter (a new empty
-    /// field is in progress).
-    private var endedOnRecordEnd = false
+    private var started = false
+    var finished = false
 
-    // MARK: - Field state (the resumable part)
+    // MARK: - Row state
 
     enum Phase {
-        /// At the start of a field: decide quoted vs unquoted.
+        /// At the start of a field: decide quoted or unquoted.
         case fieldStart
         /// Inside an unquoted field's content.
         case unquoted
@@ -99,8 +80,22 @@ public final class CSVStreamParser {
         case textAfterQuote
     }
     var phase: Phase = .fieldStart
-    /// The content of the field currently being built.
-    var field = ""
+    /// The content of the current field that was copied out of `buffer`.
+    var field: [UInt8] = []
+    var row: [String] = []
+    /// The first line of each row, when the batch reader asks for them.
+    private var rowLines: [Int]?
+    /// The field count of the first row.
+    var expectedFields: Int?
+
+    // MARK: - Counting scalars without going over a line or a row twice
+
+    /// The scalars of the current line before `columnMark`.
+    var columnMark = 0
+    var columnCount = 0
+    /// The scalars of the current row before `rowMark`.
+    var rowMark = 0
+    var rowCount = 0
 
     // MARK: - Init
 
@@ -108,11 +103,15 @@ public final class CSVStreamParser {
     ///   - dialect: the dialect to parse with. An invalid dialect is
     ///     reported as `error` up front, exactly like `CSV.parse`.
     ///   - onRow: called once per completed row, in order.
-    public init(dialect: Dialect, onRow: @escaping ([String]) -> Void) {
+    public convenience init(dialect: Dialect = Dialect(), onRow: @escaping ([String]) -> Void) {
+        self.init(dialect: dialect, rowLimit: dialect.maxRowLength, onRow: onRow)
+    }
+
+    init(dialect: Dialect, rowLimit: Int?, onRow: @escaping ([String]) -> Void) {
         self.dialect = dialect
-        self.delimiter = dialect.delimiter
-        self.quote = dialect.quote
-        self.lenient = dialect.lenient
+        self.delimiter = Array(String(dialect.delimiter).utf8)
+        self.quote = Array(String(dialect.quote).utf8)
+        self.rowLimit = rowLimit
         self.onRow = onRow
         if let message = dialect.validate() {
             self.error = CSVError(kind: .invalidDialect, message: message)
@@ -124,18 +123,26 @@ public final class CSVStreamParser {
     /// Feed the next chunk of the input. Chunks may be any size, down to a
     /// single byte. Once `error` is set, further calls are ignored.
     public func feed(_ data: Data) {
-        guard error == nil, !finished else { return }
-        // Parse the chunk a slice at a time so the scalar buffer holds the
-        // current row plus at most one slice, whatever the chunk size.
         var start = data.startIndex
-        repeat {
+        while start < data.endIndex, error == nil, !finished {
             let end = data.index(start, offsetBy: Self.sliceSize, limitedBy: data.endIndex) ?? data.endIndex
-            decode(data[start..<end])
-            step()
-            if error == nil, let offset = utf8FailureByte { failUTF8(atByte: offset) }
+            buffer.append(contentsOf: data[start..<end])
+            peakBufferedBytes = max(peakBufferedBytes, buffer.count)
+            parseBuffer()
             compact()
             start = end
-        } while start < data.endIndex && error == nil
+        }
+    }
+
+    /// Parses the whole input at once, without copying it a slice at a time.
+    /// Returns the line that each row starts on.
+    func parseAll(_ bytes: [UInt8]) -> [Int] {
+        guard error == nil else { return [] }
+        rowLines = []
+        buffer = bytes
+        parseBuffer()
+        finish()
+        return rowLines ?? []
     }
 
     /// Signal the end of the input. Flushes any pending field and reports
@@ -144,212 +151,180 @@ public final class CSVStreamParser {
     public func finish() {
         guard error == nil, !finished else { return }
         finished = true
-        if !pendingBytes.isEmpty {
+        if checkedEnd < buffer.count {
             // The input ended inside a multi-byte sequence.
-            failUTF8(atByte: pendingStartByte)
+            failUTF8()
             return
         }
-        step()
-        if error == nil, sawContent { flushEOF() }
+        scan()
+        if error == nil { flushEndOfInput() }
+        buffer = []
     }
 
-    /// Emits the row that ends at EOF, mirroring the batch parser's
-    /// `.recordComplete` handling when a field reaches the end of the input
-    /// without a trailing record end (e.g. `parse("a,b")` -> `[[a, b]]`).
-    /// If the input ended on a record end the last row was already emitted
-    /// and no new field started, so nothing is emitted.
-    private func flushEOF() {
-        if endedOnRecordEnd { return }
+    /// Parses as far as the buffered bytes allow.
+    private func parseBuffer() {
+        let bytes = buffer
+        var end = checkedEnd
+        var isValid = true
+        checking: while end < bytes.count {
+            if bytes[end] < 0x80 { end += 1; continue }
+            switch checkUTF8(bytes, at: end) {
+            case .valid(let length): end += length
+            case .incomplete: break checking
+            case .invalid: isValid = false; break checking
+            }
+        }
+        checkedEnd = end
+        if !started, checkedEnd > 0 {
+            started = true
+            readByteOrderMark()
+        }
+        scan()
+        // An error in the text before the bad bytes comes first.
+        if error == nil, !isValid { failUTF8() }
+    }
+
+    private func readByteOrderMark() {
+        guard buffer.starts(with: [0xEF, 0xBB, 0xBF]) else { return }
+        switch dialect.bom {
+        case .reject:
+            error = error(.byteOrderMark, at: 0)
+        case .strip:
+            position = 3
+        case .stripWithWarning:
+            warnings.append(warning(.byteOrderMark, at: 0))
+            position = 3
+        }
+    }
+
+    /// Emits the row that ends at the end of the input without a record end.
+    private func flushEndOfInput() {
         switch phase {
         case .fieldStart:
-            // The input ended exactly on a field boundary, after a
-            // delimiter: the final field is empty.
+            // After a record end (or in an empty input) there is no row.
+            // After a delimiter there is one more field, which is empty.
+            guard !row.isEmpty else { return }
             row.append("")
-            emitRow()
         case .unquoted:
-            row.append(trimmed(field))
-            emitRow()
-        case .afterClosingQuote:
-            row.append(field)
-            emitRow()
-        case .textAfterQuote:
-            row.append(field)
-            emitRow()
+            row.append(takeField(trim: dialect.trim))
+        case .afterClosingQuote, .textAfterQuote:
+            row.append(takeField(trim: false))
         case .quoted:
-            // Reached EOF inside a quoted field: the quote was never closed.
-            let p = eofPosition
-            if lenient {
-                warnings.append(CSVWarning(kind: .unclosedQuote, line: p.line, column: p.column, byteOffset: p.byteOffset))
-                row.append(field)
-                emitRow()
-            } else {
-                error = CSVError(kind: .unclosedQuote, line: p.line, column: p.column, byteOffset: p.byteOffset)
+            // The quote was never closed.
+            guard dialect.lenient else {
+                error = error(.unclosedQuote, at: checkedEnd)
+                return
             }
+            warnings.append(warning(.unclosedQuote, at: checkedEnd))
+            row.append(takeField(trim: false))
         }
+        emitRow()
     }
 
-    /// Keeps memory flat on large input: once the parse has advanced past a
-    /// scalar it will never read again, that scalar is dropped from the
-    /// buffer. The state machine only ever reads `scalars[i]` and, for CRLF /
-    /// doubled-quote lookahead, `scalars[i + 1]`; a field's content is copied
-    /// into `field` as it is read, so everything strictly before the oldest
-    /// live index is dead. The live indices are `i` (the cursor) and the
-    /// position anchors `lineStart`, `rowStart`, `rowLineStart`, which are
-    /// still needed for error/warning positions. We therefore keep only the
-    /// tail from `min(i, lineStart, rowStart, rowLineStart)` onward and shift
-    /// every index by exactly that amount, so no live index is ever
-    /// invalidated.
-    ///
-    /// The tail is rebuilt as a fresh array (rather than `removeFirst`) so the
-    /// old, large buffer is deallocated: `removeFirst` shrinks `count` but
-    /// keeps the buffer's capacity, which would pin memory at the input's
-    /// high-water size. The live tail is small (the current row plus one
-    /// lookahead scalar), so the copy is O(1) per feed.
+    /// Drops the bytes that nothing refers to any more: the ones before the
+    /// current row and the current line.
     private func compact() {
-        let keepFrom = min(i, lineStart, rowStart, rowLineStart)
-        guard keepFrom > 0 else { return }
-        scalars = Array(scalars[keepFrom...])
-        byteOffset = Array(byteOffset[keepFrom...])
-        i -= keepFrom
-        lineStart -= keepFrom
-        rowStart -= keepFrom
-        rowLineStart -= keepFrom
+        let unused = min(position, lineStart, rowStart)
+        guard unused > 0 else { return }
+        buffer.removeSubrange(..<unused)
+        bufferOffset += unused
+        checkedEnd -= unused
+        position -= unused
+        lineStart -= unused
+        rowStart -= unused
+        columnMark -= unused
+        rowMark -= unused
     }
 
-    // MARK: - Positions (mirror CSVParser)
+    // MARK: - Rows and fields
 
-    func column(at idx: Int) -> Int {
-        return idx - lineStart + 1
+    /// The current field's text; the field is then empty again.
+    func takeField(trim: Bool) -> String {
+        defer { field.removeAll(keepingCapacity: field.count < 4096) }
+        return text(field[...], trim: trim)
     }
 
-    private func byteAt(_ idx: Int) -> Int {
-        return idx < byteOffset.count ? byteOffset[idx] : (byteOffset.last ?? 0)
-    }
-
-    func error(_ kind: CSVError.Kind, at idx: Int) -> CSVError {
-        CSVError(kind: kind, line: line, column: column(at: idx), byteOffset: byteAt(idx))
-    }
-
-    func warning(_ kind: CSVWarning.Kind, at idx: Int) -> CSVWarning {
-        CSVWarning(kind: kind, line: line, column: column(at: idx), byteOffset: byteAt(idx))
-    }
-
-    private func position(at idx: Int, line: Int, lineStart: Int) -> (line: Int, column: Int, byteOffset: Int) {
-        (line, idx - lineStart + 1, byteAt(idx))
-    }
-
-    private var eofPosition: (line: Int, column: Int, byteOffset: Int) {
-        (line, scalars.count - lineStart + 1, pendingStartByte)
-    }
-
-    // MARK: - The resumable state machine
-
-    /// Runs the parse as far as the buffered scalars allow. The batch
-    /// parser's inner loops only ever inspect `scalars[i+1]`, so a scalar
-    /// can be committed once the next one is buffered or the input is
-    /// finished.
-    private func step() {
-        // BOM handling, on the very first scalar of the input.
-        if !bomChecked, i < scalars.count {
-            bomChecked = true
-            if scalars[i] == "\u{FEFF}" {
-                switch dialect.bom {
-                case .reject:
-                    error = error(.byteOrderMark, at: 0)
-                    return
-                case .strip:
-                    i = 1
-                case .stripWithWarning:
-                    warnings.append(warning(.byteOrderMark, at: 0))
-                    i = 1
-                }
-            }
+    func text(_ bytes: ArraySlice<UInt8>, trim: Bool) -> String {
+        var bytes = bytes
+        if trim {
+            while let first = bytes.first, first == 0x20 || first == 0x09 { bytes.removeFirst() }
+            while let last = bytes.last, last == 0x20 || last == 0x09 { bytes.removeLast() }
         }
-        while i < scalars.count {
-            // Hold back the last buffered scalar as lookahead.
-            if i + 1 < scalars.count || finished {
-                processScalar()
-                enforceRowLimit()
-                if error != nil { return }
-            } else {
-                break
-            }
-        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
-    private func processScalar() {
-        sawContent = true
-        endedOnRecordEnd = false
-        switch phase {
-        case .fieldStart:
-            stepFieldStart()
-        case .unquoted:
-            stepUnquoted()
-        case .quoted:
-            stepQuoted()
-        case .afterClosingQuote:
-            stepAfterClosingQuote()
-        case .textAfterQuote:
-            stepTextAfterQuote()
-        }
-    }
-
-    // MARK: - Row emission (mirrors the main loop's .recordComplete)
-
+    /// Hands over the finished row. The caller has moved past its record end.
     func emitRow() {
-        if let hc = headerCount, row.count != hc {
-            let p = position(at: rowStart, line: rowLine, lineStart: rowLineStart)
-            if lenient {
-                warnings.append(CSVWarning(kind: .raggedRow, line: p.line, column: p.column, byteOffset: p.byteOffset))
-            } else {
-                error = CSVError(kind: .raggedRow, line: p.line, column: p.column, byteOffset: p.byteOffset)
+        if let expectedFields, row.count != expectedFields {
+            // A row starts at the start of a line.
+            let offset = bufferOffset + rowStart
+            guard dialect.lenient else {
+                error = CSVError(kind: .raggedRow, line: rowLine, column: 1, byteOffset: offset)
                 row = []
                 return
             }
+            warnings.append(CSVWarning(kind: .raggedRow, line: rowLine, column: 1, byteOffset: offset))
         }
-        if headerCount == nil { headerCount = row.count }
+        if expectedFields == nil { expectedFields = row.count }
+        rowLines?.append(rowLine)
         onRow(row)
         row = []
-        rowStart = i
+        row.reserveCapacity(min(expectedFields ?? 0, 1024))
+        rowStart = position
         rowLine = line
-        rowLineStart = lineStart
-        endedOnRecordEnd = true
+        rowMark = position
+        rowCount = 0
     }
 
-    // MARK: - Consume record ends (mirror CSVParser)
+    // MARK: - Positions
 
-    func consumeLF() {
-        i += 1
-        line += 1
-        lineStart = i
+    func error(_ kind: CSVError.Kind, at index: Int) -> CSVError {
+        CSVError(kind: kind, line: line, column: column(at: index), byteOffset: bufferOffset + index)
     }
 
-    func consumeCRLF() {
-        i += 2
-        line += 1
-        lineStart = i
+    func warning(_ kind: CSVWarning.Kind, at index: Int) -> CSVWarning {
+        CSVWarning(kind: kind, line: line, column: column(at: index), byteOffset: bufferOffset + index)
     }
 
-    func consumeCR() {
-        i += 1
-        line += 1
-        lineStart = i
+    /// The 1-based column of `index`, which is on the current line and not
+    /// before any index asked for earlier on this line.
+    private func column(at index: Int) -> Int {
+        if columnMark < lineStart {
+            columnMark = lineStart
+            columnCount = 0
+        }
+        columnCount += scalarCount(buffer, columnMark..<index)
+        columnMark = index
+        return columnCount + 1
     }
 
-    // MARK: - Trimming (mirror CSVParser)
-
-    func trimmed(_ f: String) -> String {
-        guard dialect.trim else { return f }
-        let scalars = Array(f.unicodeScalars)
-        var lo = 0
-        var hi = scalars.count
-        while lo < hi, isTrimSpace(scalars[lo]) { lo += 1 }
-        while hi > lo, isTrimSpace(scalars[hi - 1]) { hi -= 1 }
-        guard lo < hi else { return "" }
-        return String(String.UnicodeScalarView(scalars[lo..<hi]))
+    /// Whether the current row's scalars before `index` outnumber the limit;
+    /// if so, stops the parse. Checked before any other problem at `index` is
+    /// reported and before the row is handed over, so the result does not
+    /// depend on how the input is split into chunks.
+    func failsRowLimit(at index: Int) -> Bool {
+        // A row has no more scalars than bytes.
+        guard let rowLimit, index - rowStart > rowLimit else { return false }
+        rowCount += scalarCount(buffer, rowMark..<index)
+        rowMark = index
+        guard rowCount > rowLimit else { return false }
+        error = CSVError(
+            kind: .limitExceeded,
+            line: rowLine,
+            column: 1,
+            byteOffset: bufferOffset + rowStart,
+            message: "row is longer than maxRowLength (\(rowLimit) scalars)"
+        )
+        return true
     }
 
-    private func isTrimSpace(_ s: Unicode.Scalar) -> Bool {
-        s == " " || s == "\t"
+    /// Stops the parse with `invalidUTF8` at the first unchecked byte.
+    private func failUTF8() {
+        // A CR may still be waiting for the byte after it.
+        if position < checkedEnd, buffer[position] == 0x0D {
+            line += 1
+            lineStart = position + 1
+        }
+        error = error(.invalidUTF8, at: checkedEnd)
     }
 }

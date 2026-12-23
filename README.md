@@ -3,7 +3,7 @@
 CSV for Swift (RFC 4180 and the common dialects): a strict reader, a
 round-trip writer, header-aware rows, streaming reads with bounded memory,
 and `Codable` encoding and decoding. No dependencies. Needs Swift 5.10 or
-later; works on macOS 13+, iOS 16+ and Linux.
+later; works on macOS 13+, iOS 16+, and Linux.
 
 ```swift
 import CSV
@@ -14,7 +14,7 @@ import CSV
 `CSV.parse` reads a `String` or `Data` (UTF-8) and returns the rows as
 arrays of fields, header row included. Strict mode is the default: it
 follows RFC 4180 (plus LF record ends) and reports every deviation as an
-error carrying line, column and byte offset.
+error carrying line, column, and byte offset.
 
 ```swift
 let rows = try CSV.parse("name,age\nalice,30\nbob,41\n")
@@ -112,7 +112,8 @@ for row in table.rows {
 `CSV.write` writes a table to CSV bytes. A field is quoted only when it
 contains the delimiter, the quote character, or a line break (or always,
 with `alwaysQuote: true`). Quotes inside a quoted field are doubled. The
-dialect's record end is written after every row, including the last.
+dialect's record end is written after every row, including the last. A lone
+empty field is written as `""`, because many readers skip blank lines.
 
 ```swift
 let data = CSV.write(
@@ -131,9 +132,8 @@ when the dialect trims, a field with leading or trailing space or tab.
 
 For large files, `CSVStreamParser` reads in chunks and calls `onRow` once
 per completed row. Memory is bounded by the longest row, not the size of
-the source: the parser holds the current row (about 12 bytes of state per
-Unicode scalar) plus at most 64 KB of the chunk being fed, however large
-that chunk is. `Dialect.maxRowLength` (default 4,194,304 scalars, `nil`
+the source: the parser holds the current row and its fields plus at most
+64 KB of the chunk being fed, however large that chunk is. `Dialect.maxRowLength` (default 4,194,304 scalars, `nil`
 for no limit) stops the read with a `limitExceeded` error as soon as a
 row (its record end not counted) passes it, whatever the chunk sizes, so
 a hostile file with one huge or never-closed quoted field cannot exhaust
@@ -162,7 +162,7 @@ try await CSVStreamParser.read(from: stream) { row in print(row) }
 Or drive the parser yourself:
 
 ```swift
-var parser = CSVStreamParser(dialect: dialect) { row in print(row) }
+let parser = CSVStreamParser(dialect: dialect) { row in print(row) }
 while let chunk = nextChunk() {
     parser.feed(chunk)
     if parser.error != nil { break }
@@ -174,10 +174,12 @@ if let error = parser.error { throw error }
 ## Codable
 
 `CSVDecoder` and `CSVEncoder` map rows to and from flat `Codable` types.
-Columns are matched by header name (or `CodingKeys`). Optionals become
-empty fields. Supported types: `String`, numbers, `Bool` (configurable
-spellings), `Date` (configurable strategy), and `Decimal`. Nested types
-are rejected with a clear error.
+Columns are named after the coding keys. A `nil` optional is an empty field.
+Supported types: `String`, numbers, `Bool` (configurable spellings), `Date`
+(configurable strategy), `Decimal`, `URL`, and every type that is coded as a
+single value, such as an enum with raw values or a `UUID`. Nested types are
+rejected with a clear error. `[String: Int]` and other dictionaries work as rows
+too.
 
 ```swift
 struct Person: Codable {
@@ -204,15 +206,15 @@ let decoder = CSVDecoder(
 
 `CSVDecoder.decode(_:from: Data)` rejects invalid UTF-8 with an
 `invalidUTF8` error, like `CSV.parse`. Arrays and nested types (including
-optionals of them) are not supported and throw `notFlat`. Non-finite
-`Double`s are written as `nan`, `inf` and `-inf`, and read back by the
-decoder.
+optionals of them) are not supported and throw `notFlat`. An error that your
+type's own `init(from:)` throws is passed on as it is. Non-finite `Double`s are
+written as `nan`, `inf`, and `-inf`, and read back by the decoder.
 
 ### Formula injection
 
-A spreadsheet runs a cell that starts with `=`, `+`, `-`, `@`, tab or CR as
-a formula. If you export untrusted text and people open the file in Excel,
-Numbers or Sheets, a value such as `=cmd|' /C calc'!A0` can run commands.
+A spreadsheet runs a cell that starts with `=`, `+`, `-`, `@`, a tab,
+or a line break as a formula. If you export untrusted text and people open the
+file in Excel, Numbers, or Sheets, a value such as `=cmd|' /C calc'!A0` can run commands.
 By default `CSVEncoder` writes values verbatim, so that decoding gives back
 exactly what you encoded. Turn on the opt-in sanitiser for such exports:
 
@@ -226,7 +228,8 @@ and `-nan` included, is prefixed. The data then differs from the input, so do no
 it for files you read back with `CSVDecoder`.
 
 `Date` strategies: `.iso8601`, `.iso8601WithFractionalSeconds`,
-`.formatted(String)` (a `DateFormatter` format), `.secondsSince1970` (Unix time), and
+`.formatted(String)` (a `DateFormatter` format; it uses the system's time zone
+unless the format has one), `.secondsSince1970` (Unix time), and
 `.unixTimestamp` (whole seconds since 2001-01-01, kept as 0.1.0 wrote it; not Unix time).
 
 ## Errors and warnings
@@ -236,12 +239,13 @@ it for files you read back with `CSVDecoder`.
 `quoteInUnquotedField`, `unclosedQuote`, `textAfterClosingQuote`,
 `bareCarriageReturn`, `byteOrderMark`, `invalidUTF8`, `raggedRow`,
 `emptyHeaderName`, `duplicateHeaderName`, `invalidDialect`, `invalidField`,
-`missingColumn`, `notFlat`, `limitExceeded`, `notImplemented`. Warning
+`missingColumn`, `notFlat`, and `limitExceeded` (`notImplemented` is no longer
+thrown). Warning
 kinds are the input problems lenient mode accepts: `quoteInUnquotedField`,
 `unclosedQuote`, `textAfterClosingQuote`, `bareCarriageReturn`,
 `byteOrderMark`, `raggedRow`, `emptyHeaderName`, `duplicateHeaderName`.
-The other error kinds (`invalidUTF8`, `limitExceeded` and the
-dialect and Codable kinds) are errors in both modes.
+The other error kinds (`invalidUTF8`, `limitExceeded`, and the
+dialect and `Codable` kinds) are errors in both modes.
 
 ## Building and testing
 

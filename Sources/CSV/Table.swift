@@ -3,13 +3,26 @@ import Foundation
 /// A single data row of a parsed table: the field values plus the header
 /// names, so a field can be looked up by column index or by name.
 public struct Row: Sendable {
+    /// The names of a table's columns, which all its rows share.
+    final class Columns: Sendable {
+        let names: [String]
+        /// The first column with each name.
+        let indexes: [String: Int]
+
+        init(_ names: [String]) {
+            self.names = names
+            self.indexes = Dictionary(zip(names, names.indices), uniquingKeysWith: { first, _ in first })
+        }
+    }
+
+    let columns: Columns
     /// The header names, in column order. Empty when the table has no header.
-    public let header: [String]
+    public var header: [String] { columns.names }
     /// The field values, in column order.
     public let fields: [String]
 
-    init(header: [String], fields: [String]) {
-        self.header = header
+    init(columns: Columns, fields: [String]) {
+        self.columns = columns
         self.fields = fields
     }
 
@@ -22,7 +35,7 @@ public struct Row: Sendable {
     /// The value of the first column named `name`, or `nil` when no column
     /// has that name or the row has no field at that column.
     public func field(named name: String) -> String? {
-        guard let index = header.firstIndex(of: name) else { return nil }
+        guard let index = columns.indexes[name] else { return nil }
         return self[index]
     }
 }
@@ -48,6 +61,8 @@ extension CSV {
         public let rows: [Row]
         /// Warnings recorded by the lenient reader (empty in strict mode).
         public let warnings: [CSVWarning]
+        /// The line that each data row starts on.
+        let lines: [Int]
     }
 
     /// Parses `data` (UTF-8) as a table with the given header mode and
@@ -62,8 +77,7 @@ extension CSV {
         header: HeaderMode = .firstRow,
         dialect: Dialect = Dialect()
     ) throws -> Table {
-        let result = try parseWithWarnings(data, dialect: dialect)
-        return try buildTable(result, header: header, dialect: dialect)
+        try buildTable(Array(data), header: header, dialect: dialect)
     }
 
     /// Parses `text` as a table. The string is encoded to UTF-8 first, so
@@ -73,33 +87,29 @@ extension CSV {
         header: HeaderMode = .firstRow,
         dialect: Dialect = Dialect()
     ) throws -> Table {
-        let result = try parseWithWarnings(text, dialect: dialect)
-        return try buildTable(result, header: header, dialect: dialect)
+        try buildTable(Array(text.utf8), header: header, dialect: dialect)
     }
 
     private static func buildTable(
-        _ result: ParseResult,
+        _ bytes: [UInt8],
         header: HeaderMode,
         dialect: Dialect
     ) throws -> Table {
-        let rows = result.rows
-        var warnings = result.warnings
+        var (dataRows, lines, warnings) = try parseRows(bytes, dialect: dialect)
 
         let headerNames: [String]
-        let dataRows: [[String]]
         switch header {
         case .firstRow:
-            guard let first = rows.first else {
-                return Table(header: [], rows: [], warnings: warnings)
+            guard let first = dataRows.first else {
+                return Table(header: [], rows: [], warnings: warnings, lines: [])
             }
             headerNames = first
-            dataRows = Array(rows.dropFirst())
+            dataRows.removeFirst()
+            lines.removeFirst()
         case .supplied(let names):
             headerNames = names
-            dataRows = rows
         case .none:
             headerNames = []
-            dataRows = rows
         }
 
         // Report duplicate and empty header names.
@@ -116,8 +126,9 @@ extension CSV {
             }
         }
 
-        let tableRows = dataRows.map { Row(header: headerNames, fields: $0) }
-        return Table(header: headerNames, rows: tableRows, warnings: warnings)
+        let columns = Row.Columns(headerNames)
+        let tableRows = dataRows.map { Row(columns: columns, fields: $0) }
+        return Table(header: headerNames, rows: tableRows, warnings: warnings, lines: lines)
     }
 
     /// Reports duplicate and empty header names: an error in strict mode,

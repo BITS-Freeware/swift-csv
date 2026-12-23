@@ -32,9 +32,9 @@ delimiter, the quote (doubled to escape it), and line breaks.
 
 ### `recordEnd`
 
-The record end the **writer** emits between rows: `.crlf`, `.lf`, or `.cr`.
-The reader accepts CRLF, LF, and (in lenient mode) a bare CR as record ends
-regardless of this setting; it is a writer concern.
+The record end the **writer** emits after each row: `.crlf`, `.lf`, or `.cr`.
+The reader accepts CRLF and LF whatever this setting is. It accepts a bare CR
+with `.cr`, and in lenient mode (with a warning).
 
 ### `bom`
 

@@ -66,10 +66,6 @@ enum Drive {
             if let e = s.error { return "stream failed (\(e)) where batch parsed" }
             if s.rows != b.rows { return "rows differ: \(s.rows) vs \(b.rows)" }
             if s.warnings != b.warnings { return "warnings differ: \(s.warnings) vs \(b.warnings)" }
-        case .failure(let e) where e.kind == .invalidUTF8:
-            // The stream reports the first error in input order, which may
-            // be a CSV error before the bad bytes; it must report one.
-            if s.error == nil { return "stream accepted ill-formed UTF-8" }
         case .failure(let e):
             if s.error != e { return "errors differ: \(String(describing: s.error)) vs \(e)" }
         }

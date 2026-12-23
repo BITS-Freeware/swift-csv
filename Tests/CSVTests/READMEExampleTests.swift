@@ -80,7 +80,7 @@ final class READMEExampleTests: XCTestCase {
     func testStreamParserManual() throws {
         let text = "a,b\n1,2\n3,4\n"
         var rows: [[String]] = []
-        var parser = CSVStreamParser(dialect: Dialect()) { row in rows.append(row) }
+        let parser = CSVStreamParser(dialect: Dialect()) { row in rows.append(row) }
         let bytes = Array(text.utf8)
         // Feed in two chunks, splitting mid-row.
         parser.feed(Data(bytes.prefix(5)))

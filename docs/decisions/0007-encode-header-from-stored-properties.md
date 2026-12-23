@@ -1,5 +1,7 @@
 # 0007 — Encode header from stored properties via Mirror
 
+Superseded by [decision 0010](0010-one-byte-reader-and-coding-key-columns.md).
+
 ## Context
 
 M6 requires `CSVEncoder` to emit a header for a `Codable` type. The ROADMAP

@@ -84,7 +84,7 @@ func generateCSV(path: String, sizeMB: Int) throws -> Int {
     if fm.fileExists(atPath: path) {
         try fm.removeItem(atPath: path)
     }
-    fm.createFile(atPath: path, contents: Data())
+    _ = fm.createFile(atPath: path, contents: Data())
     let h = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
     var written: Int64 = 0
     var row = 0
