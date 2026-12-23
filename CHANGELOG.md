@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 **Check files that 0.1.0 wrote from types with custom `CodingKeys`.** Their
 renamed columns are empty (see the first entry under Fixed).
 
@@ -18,7 +20,6 @@ renamed columns are empty (see the first entry under Fixed).
   `userInfo`.
 - `CSVStreamParser.init` has a default dialect, and `CSVWarning` is
   `CustomStringConvertible`.
-
 - `Dialect.maxRowLength` (default 4,194,304 scalars; `nil` for none): the
   streaming reader stops with the new `CSVError.Kind.limitExceeded` instead
   of buffering an unbounded row. The limit is checked after every scalar
@@ -139,4 +140,5 @@ First release.
 - Round trips: for 1,000 seeded random tables in every dialect,
   `read(write(table)) == table`.
 
+[0.2.0]: https://github.com/BITS-Freeware/swift-csv/releases/tag/v0.2.0
 [0.1.0]: https://github.com/BITS-Freeware/swift-csv/releases/tag/v0.1.0
