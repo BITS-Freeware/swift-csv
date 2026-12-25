@@ -264,6 +264,10 @@ swift test
 `scripts/check.sh` runs what CI runs. `scripts/check.sh quick` also runs
 the benchmark. See `docs/PERF.md` for the recorded numbers.
 
+## Web Pages
+
+- [swift-csv on bristleconeit.com](https://bristleconeit.com/freeware/swift-csv/): what it does, how to install it, and the release notes
+
 ## License
 
 MIT. See `LICENSE`.
